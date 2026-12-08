@@ -345,10 +345,10 @@ have not yet been validated on hardware.
 
 ### Build with Nix
 
-The same images are also derivations of this flake. They are not built yet:
-the vendored crate hashes of the kernel and the Adreno packages are still
-`lib.fakeHash`, so the first build reports each real hash to fill in
-`nix/packages.nix`. The kernel is
+The same images are also derivations of this flake. The kernel, the
+userspace artifacts, the ESP and the root filesystem build; the combined disk
+images have not been built this way yet, and no Nix-built image has been
+booted on hardware. The kernel is
 scarlet-sdk's `lib.mkKernel` over this BSP and its driver modules, and the
 images are `lib.mkImage` over
 `projects/aarch64-coachz-limine/artifact-aarch64/scarlet.toml`, which composes

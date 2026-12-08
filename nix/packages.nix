@@ -65,21 +65,35 @@ let
           ))
           (root + "/drivers")
           (root + "/shared")
+          # The Adreno driver shares its shader code generator, and the crates
+          # that one names, with the userspace plugin.
+          (root + "/userspace")
         ];
       };
       vendor = rustNix.lib.vendorCargoDeps {
         inherit pkgs;
         name = "scarlet-kernel-${project}";
         lockFile = "${src}${projectDir}/bsp/Cargo.lock";
-        hash = lib.fakeHash;
+        hash = "sha256-sX5OdCSc3vBlivkszssgahPqHW3MKT6/t5C4NvkgSiQ=";
       };
+      # The kernel is bound to the Scarlet input by path while the drivers
+      # name it by Git revision; without this Cargo would build both.
+      cargoConfig = pkgs.runCommand "scarlet-kernel-${project}-cargo-config" { } ''
+        cat ${vendor}/.cargo/config.toml > $out
+        cat >> $out <<EOF
+
+        [patch."https://github.com/petitstrawberry/Scarlet"]
+        scarlet = { path = "${scarlet}/kernel" }
+        scarlet-abi = { path = "${scarlet}/user/lib/scarlet-abi" }
+        EOF
+      '';
     in
     scarlet-sdk.lib.mkKernel {
       inherit pkgs sdk toolchain;
       name = "scarlet-kernel-${project}";
       project = "${src}${projectDir}";
       target = "${scarlet}/kernel/targets/aarch64-unknown-none-elf.json";
-      cargoConfig = "${vendor}/.cargo/config.toml";
+      inherit cargoConfig;
       cargoLock = "${src}${projectDir}/bsp/Cargo.lock";
       bindings = scarletBinding;
     };
@@ -105,7 +119,6 @@ let
         target = triple;
         dir = "userspace/${dir}";
         lockFile = "userspace/${dir}/Cargo.lock";
-        cargoHash = lib.fakeHash;
         cargoConfigs = [ cargoConfig ];
         env = {
           IR3_MESA_LIB_DIR = "${ir3Compiler}/lib";
@@ -118,6 +131,7 @@ let
   adrenoPlugin = crate "sgfx-backend-scarlet-adreno-plugin" {
     name = "sgfx-backend-scarlet-adreno-plugin-${arch}";
     package = "sgfx-backend-scarlet-adreno-plugin";
+    cargoHash = "sha256-LsHKbPLvhKyDYluyuRUAdKz8upb9KucsvOpNRPa/+S4=";
     features = [ "programmable" ];
     libraries = [ "sgfx_scarlet_adreno" ];
   };
@@ -125,6 +139,7 @@ let
   adrenoCheck = crate "sgfx-adreno-check" {
     name = "sgfx-adreno-check-${arch}";
     package = "sgfx-adreno-check";
+    cargoHash = "sha256-vGpAaGKPiKhJUDXjHSSTmsVv/iXbTEJOsrd6JVJAhEg=";
     bins = [ "sgfx-adreno-check" ];
   };
 

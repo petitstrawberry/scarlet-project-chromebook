@@ -298,7 +298,6 @@ dependencies = [
 [[package]]
 name = "scarlet"
 version = "1.0.1"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=10e2f6126314bbebe562e3ba552210935dc1e6ba#10e2f6126314bbebe562e3ba552210935dc1e6ba"
 dependencies = [
  "aes",
  "ccm",
@@ -317,7 +316,6 @@ dependencies = [
 [[package]]
 name = "scarlet-abi"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=10e2f6126314bbebe562e3ba552210935dc1e6ba#10e2f6126314bbebe562e3ba552210935dc1e6ba"
 
 [[package]]
 name = "scarlet-driver-chrome-ec-mkbp-button"
