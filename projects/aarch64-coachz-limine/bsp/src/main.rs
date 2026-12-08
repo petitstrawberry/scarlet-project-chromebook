@@ -10,7 +10,7 @@ extern crate scarlet_modules;
 // Reserve room for cargo-scarlet's post-link .scarlet_ksyms injection.
 #[unsafe(link_section = ".scarlet_ksyms")]
 #[used]
-static _KSYM_PLACEHOLDER: [u64; 65536] = [0u64; 65536];
+static _KSYM_PLACEHOLDER: [u64; 131072] = [0u64; 131072];
 
 #[unsafe(link_section = ".init")]
 #[unsafe(no_mangle)]
