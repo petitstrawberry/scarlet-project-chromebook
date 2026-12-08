@@ -139,10 +139,12 @@ package; no sibling Scarlet checkout is required. The project-owned Adreno
 driver bundle is built from this checkout so its userspace and kernel
 dependencies stay aligned. The kernel, standard bundles, and driver dependencies
 use the Scarlet revision recorded in `projects/aarch64-coachz-limine/scarlet.toml`
-and `scarlet.lock`. This tracks Scarlet `dev` at `cf544d89aec845bae85030d53d2302ca8ff3432b`;
+and `scarlet.lock`. This tracks Scarlet `10e2f6126314bbebe562e3ba552210935dc1e6ba`
+(`dev` with the artifact bindings the Nix build below uses);
 Android is excluded from `experimental` and remains an explicit opt-in bundle.
-The SDK and Rust toolchain are pinned in `flake.lock`. The Adreno backend uses the bundled SGFX revision
-`61e5ddd0f0e31309d2468ace3c4afe67d949fa72`. Release builds disable `sync-debug`,
+The SDK and Rust toolchain are pinned in `flake.lock`. The Adreno backend builds against SGFX
+`61e5ddd0f0e31309d2468ace3c4afe67d949fa72`; the bundled SGFX runtime is the later
+`9a678fe961c3f97f41f3bfed0d17b1ef4e262166`, whose backend ABI and core are unchanged. Release builds disable `sync-debug`,
 and the full rootfs has the same 8 GiB minimum as Scarlet's full project.
 
 Adreno implements buffer-to-buffer copies with bounded GPU `CP_MEMCPY` packets,
@@ -261,10 +263,11 @@ cargo scarlet image --project projects/aarch64-coachz-limine --release
 ```
 
 The kernel, standard bundles and board drivers use Scarlet
-`cf544d89aec845bae85030d53d2302ca8ff3432b`.
+`10e2f6126314bbebe562e3ba552210935dc1e6ba`.
 The standard bundles provide their pinned
 SGFX, native Vulkan and ScarletUI dependencies; the project's SGFX dependency
-matches the bundle's `61e5ddd0f0e31309d2468ace3c4afe67d949fa72` revision.
+(`61e5ddd0f0e31309d2468ace3c4afe67d949fa72`) has the same backend ABI as the
+bundle's `9a678fe961c3f97f41f3bfed0d17b1ef4e262166`.
 Native clients use the published
 SGFX backend discovery path. The project-owned Adreno driver is installed at
 `/lib/sgfx/libsgfx_scarlet_adreno.so`; `sgfx-probe` reports the selected backend
@@ -339,6 +342,47 @@ image` directly, but the wrapper above is the canonical build command.
 
 The combined GPT image, persistent root filesystem, and USB3 OS-DT handoff
 have not yet been validated on hardware.
+
+### Build with Nix
+
+The same images are also derivations of this flake. They are not built yet:
+the vendored crate hashes of the kernel and the Adreno packages are still
+`lib.fakeHash`, so the first build reports each real hash to fill in
+`nix/packages.nix`. The kernel is
+scarlet-sdk's `lib.mkKernel` over this BSP and its driver modules, and the
+images are `lib.mkImage` over
+`projects/aarch64-coachz-limine/artifact-aarch64/scarlet.toml`, which composes
+Scarlet's artifact bundles with this repository's (`bundles/*/artifact-aarch64.toml`).
+The `scarlet` flake input supplies the Scarlet source and the userspace those
+bundles use (`scarlet-artifacts-aarch64.bindings`); its revision must be the
+one `projects/aarch64-coachz-limine/scarlet.toml` pins, so the kernel and the
+userspace come from one Scarlet.
+
+```sh
+nix build .#scarlet-image-coachz     # USB GPT disk (boot and root)
+nix build .#scarlet-image-coachz-sd  # the same for SD boot
+nix build .#scarlet-boot-coachz      # the ESP alone
+nix build .#scarlet-rootfs-coachz    # the root filesystem alone
+nix build .#scarlet-kernel-coachz
+```
+
+The ESPs boot the patched CoachZ Limine (`coachz-limine`). The handoff DTB
+comes from the locally built U-Boot tree, which is not a derivation yet, so
+add it to a writable copy of the image with the post-image hook:
+
+```sh
+cp result/.scarlet/images/scarlet-aarch64-coachz-full.img coachz.img
+chmod u+w coachz.img
+SCARLET_COACHZ_DISK_IMAGE=$PWD/coachz.img SCARLET_COACHZ_ESP_IMAGE=/nonexistent \
+SCARLET_COACHZ_LIMINE_EFI=$(nix build --no-link --print-out-paths .#coachz-limine)/share/limine/BOOTAA64.EFI \
+  projects/aarch64-coachz-limine/tools/inject-limine-efi.sh
+```
+
+Untracked files are not part of a flake build: the `layers/private/` overlays
+and `firmware/wifi/` stay local-only. Nix fetches the Wi-Fi firmware itself
+from the hashes in `wifi-firmware.json`. Keep the artifact manifest and
+bundles in step with `scarlet.toml` and the legacy bundles while the
+cargo-scarlet build remains.
 
 For a debug kernel instead of the default release build:
 

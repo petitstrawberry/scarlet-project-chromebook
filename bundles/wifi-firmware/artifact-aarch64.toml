@@ -1,0 +1,6 @@
+# bundle.toml for Nix: the firmware wifi-firmware.json pins, fetched and
+# installed by nix/packages.nix as scripts/fetch-wifi-firmware.py would.
+[[layers]]
+kind = "copy"
+source = "input:chromebook/wifi-firmware"
+to = "/"

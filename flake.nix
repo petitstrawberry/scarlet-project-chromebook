@@ -9,13 +9,13 @@
   };
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    scarlet-rust-toolchain.url = "github:petitstrawberry/scarlet-rust-nix/3c23906c35053e28d56f3aa9b1d29142535ffab7";
-    scarlet-sdk = {
-      url = "github:petitstrawberry/scarlet-sdk/3e4af540e403130ad0d3750ac08d497a3e06660c";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.scarlet-rust-toolchain.follows = "scarlet-rust-toolchain";
-    };
+    # The Scarlet revision the kernel and userspace come from; it must match
+    # the revision projects/aarch64-coachz-limine pins. The SDK, toolchain
+    # and package set are Scarlet's own, so its cached builds are reused.
+    scarlet.url = "github:petitstrawberry/Scarlet/10e2f6126314bbebe562e3ba552210935dc1e6ba";
+    nixpkgs.follows = "scarlet/nixpkgs";
+    scarlet-rust-toolchain.follows = "scarlet/scarlet-rust-toolchain";
+    scarlet-sdk.follows = "scarlet/scarlet-sdk";
     vulkan-headers-src = {
       url = "github:KhronosGroup/Vulkan-Headers/c46850864f4661461b0f6cb9922c058ffea4915e";
       flake = false;
@@ -29,6 +29,7 @@
   outputs =
     {
       nixpkgs,
+      scarlet,
       scarlet-rust-toolchain,
       scarlet-sdk,
       vulkan-headers-src,
@@ -146,6 +147,12 @@
             inherit pkgs;
             llvmSource = scarlet-sdk.inputs.llvm-src;
           };
+        }
+        // import ./nix/packages.nix {
+          inherit pkgs scarlet scarlet-sdk;
+          rustNix = scarlet-rust-toolchain;
+          limineEfi = "${mkCoachzLimine pkgs}/share/limine/BOOTAA64.EFI";
+          ir3Compiler = mkIr3Compiler pkgs system;
         }
       );
 
