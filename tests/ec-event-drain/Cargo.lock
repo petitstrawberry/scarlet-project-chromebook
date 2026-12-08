@@ -12,4 +12,4 @@ dependencies = [
 [[package]]
 name = "scarlet-abi"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=cf544d89aec845bae85030d53d2302ca8ff3432b#cf544d89aec845bae85030d53d2302ca8ff3432b"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=10e2f6126314bbebe562e3ba552210935dc1e6ba#10e2f6126314bbebe562e3ba552210935dc1e6ba"
