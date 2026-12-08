@@ -9,6 +9,6 @@ path = "src/lib.rs"
 
 [dependencies]
 fdt = "0.1.5"
-scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "d22c1a6b912ce76081ed4c63f88f7b62f103c9b2", package = "scarlet", default-features = false, features = ["network"] }
+scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "cf544d89aec845bae85030d53d2302ca8ff3432b", package = "scarlet", default-features = false, features = ["network"] }
 scarlet-driver-qcom-spmi-pmic-arb = { path = "../../spmi/qcom-spmi-pmic-arb" }
 scarlet-driver-cros-ec-spi = { path = "../../platform/chromeos/cros-ec-spi" }

@@ -52,9 +52,9 @@ dependencies = [
 
 [[package]]
 name = "allocator-api2"
-version = "0.2.21"
+version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "block-buffer"
@@ -298,7 +298,7 @@ dependencies = [
 [[package]]
 name = "scarlet"
 version = "1.0.1"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=d22c1a6b912ce76081ed4c63f88f7b62f103c9b2#d22c1a6b912ce76081ed4c63f88f7b62f103c9b2"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=cf544d89aec845bae85030d53d2302ca8ff3432b#cf544d89aec845bae85030d53d2302ca8ff3432b"
 dependencies = [
  "aes",
  "ccm",
@@ -317,7 +317,7 @@ dependencies = [
 [[package]]
 name = "scarlet-abi"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=d22c1a6b912ce76081ed4c63f88f7b62f103c9b2#d22c1a6b912ce76081ed4c63f88f7b62f103c9b2"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=cf544d89aec845bae85030d53d2302ca8ff3432b#cf544d89aec845bae85030d53d2302ca8ff3432b"
 
 [[package]]
 name = "scarlet-driver-chrome-ec-mkbp-button"
