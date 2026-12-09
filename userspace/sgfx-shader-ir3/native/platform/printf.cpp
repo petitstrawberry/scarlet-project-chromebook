@@ -23,13 +23,19 @@
 #include <string.h>
 #ifdef __scarlet__
 // SDK fenv.h exposes only fegetround/fesetround. LLVM's private FP helpers
-// access FPCR/FPSR directly and need their own complete environment type and
+// access FPCR/FPSR directly and need a complete environment type and
 // exception constants. These declarations stay inside this translation unit.
 #include <fenv.h>
 #undef FE_DOWNWARD
 #undef FE_TONEAREST
 #undef FE_TOWARDZERO
 #undef FE_UPWARD
+#ifdef FE_DFL_ENV
+// Newer SDK runtimes define fenv_t themselves, in LLVM's AArch64 layout
+// (two 32-bit words), so LLVM's own definition would be a redefinition.
+#undef FE_DFL_ENV
+#define LLVM_LIBC_TYPES_FENV_T_H
+#endif
 #include "include/llvm-libc-types/fenv_t.h"
 #include "include/llvm-libc-macros/fenv-macros.h"
 #define MATH_ERRNO 1
