@@ -18,12 +18,24 @@ pub(super) struct Range {
     pub kernel: bool,
 }
 
-pub(super) fn command_mapping_size(bytes: usize, allocation: usize, page_size: usize) -> Result<usize, &'static str> {
-    if !page_size.is_power_of_two() || allocation == 0 || allocation % page_size != 0 || bytes > allocation {
+pub(super) fn command_mapping_size(
+    bytes: usize,
+    allocation: usize,
+    page_size: usize,
+) -> Result<usize, &'static str> {
+    if !page_size.is_power_of_two()
+        || allocation == 0
+        || allocation % page_size != 0
+        || bytes > allocation
+    {
         return Err("a618 isolation: invalid command mapping size");
     }
-    bytes.max(1).checked_add(page_size - 1).map(|n| n & !(page_size - 1))
-        .filter(|size| *size <= allocation).ok_or("a618 isolation: command mapping overflow")
+    bytes
+        .max(1)
+        .checked_add(page_size - 1)
+        .map(|n| n & !(page_size - 1))
+        .filter(|size| *size <= allocation)
+        .ok_or("a618 isolation: command mapping overflow")
 }
 
 /// Small adapter also exercised by host fakes. Stream indices refer to the
@@ -34,7 +46,8 @@ pub(super) trait Domain: Send + Sync {
         None
     }
     fn pending_context_fault(&self) -> bool {
-        self.fault_snapshot().is_some_and(|fault| fault.context_fault_pending)
+        self.fault_snapshot()
+            .is_some_and(|fault| fault.context_fault_pending)
     }
     fn map(
         &self,
@@ -130,7 +143,9 @@ pub(super) struct IdleLeases<T> {
 
 impl<T> IdleLeases<T> {
     pub(super) const fn new() -> Self {
-        Self { entries: [const { None }; RETAINED_LEASE_LIMIT] }
+        Self {
+            entries: [const { None }; RETAINED_LEASE_LIMIT],
+        }
     }
 
     pub(super) fn is_full(&self) -> bool {
@@ -138,7 +153,10 @@ impl<T> IdleLeases<T> {
     }
 
     pub(super) fn take_matching(&mut self, matches: impl Fn(&T) -> bool) -> Option<T> {
-        let index = self.entries.iter().position(|entry| entry.as_ref().is_some_and(&matches))?;
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.as_ref().is_some_and(&matches))?;
         let entry = self.entries[index].take();
         self.entries[index..].rotate_left(1);
         entry
@@ -183,19 +201,26 @@ impl PinnedTranslations {
         spans.sort_unstable_by_key(|span| span.iova);
         let mut end = 0;
         for span in &spans {
-            if span.size == 0 || (span.iova | span.physical | span.size) & (page_size - 1) != 0
-                || span.iova < end || span.physical.checked_add(span.size).is_none()
+            if span.size == 0
+                || (span.iova | span.physical | span.size) & (page_size - 1) != 0
+                || span.iova < end
+                || span.physical.checked_add(span.size).is_none()
             {
                 return Err("a618 isolation: invalid pinned physical extent");
             }
-            end = span.iova.checked_add(span.size)
+            end = span
+                .iova
+                .checked_add(span.size)
                 .ok_or("a618 isolation: pinned extent overflow")?;
         }
         Ok(Self(spans))
     }
 
     pub(super) fn translate(&self, iova: u64) -> Option<u64> {
-        let index = self.0.partition_point(|span| span.iova <= iova).checked_sub(1)?;
+        let index = self
+            .0
+            .partition_point(|span| span.iova <= iova)
+            .checked_sub(1)?;
         let span = self.0[index];
         let offset = iova - span.iova;
         (offset < span.size).then(|| span.physical + offset)
@@ -350,9 +375,9 @@ impl DomainCache {
 
     pub(super) fn take_matching(&mut self, authority: &Authority) -> Option<ExecutionDomain> {
         let index = self.entries.iter().position(|entry| {
-            entry
-                .as_ref()
-                .is_some_and(|owner| !owner.routed && !owner.update_uncertain && owner.authority == *authority)
+            entry.as_ref().is_some_and(|owner| {
+                !owner.routed && !owner.update_uncertain && owner.authority == *authority
+            })
         })?;
         self.take(index)
     }
@@ -364,10 +389,14 @@ impl DomainCache {
         if self.entries.iter().any(Option::is_none) {
             return None; // warm the bounded exact-match cache first
         }
-        let index = self.entries.iter().position(|entry| entry.as_ref().is_some_and(|owner| {
-            !owner.routed && !owner.update_uncertain && owner.retargets < 64
-                && owner.authority.streams == authority.streams
-        }))?;
+        let index = self.entries.iter().position(|entry| {
+            entry.as_ref().is_some_and(|owner| {
+                !owner.routed
+                    && !owner.update_uncertain
+                    && owner.retargets < 64
+                    && owner.authority.streams == authority.streams
+            })
+        })?;
         self.take(index)
     }
 
@@ -440,8 +469,11 @@ impl ExecutionDomain {
                 end += removed[index].range.size;
                 index += 1;
             }
-            private.unmap(first.range.iova, usize::try_from(end - first.range.iova)
-                .map_err(|_| "a618 isolation: unmap length overflow")?)?;
+            private.unmap(
+                first.range.iova,
+                usize::try_from(end - first.range.iova)
+                    .map_err(|_| "a618 isolation: unmap length overflow")?,
+            )?;
         }
         map_pages(private, &added)?;
         self.authority = authority;
@@ -467,7 +499,7 @@ impl ExecutionDomain {
 
     /// The accepted page authority, not a new base-domain authorization. No
     /// mapping/cache mutation or allocation is permitted during this lookup.
-    pub(super) fn diagnostic_pages(&self, address: u64) -> [Option<Page>; 3]{
+    pub(super) fn diagnostic_pages(&self, address: u64) -> [Option<Page>; 3] {
         let pages = || {
             self.authority
                 .pages
@@ -511,8 +543,15 @@ impl ExecutionDomain {
     ) -> Result<Self, &'static str> {
         map_pages(private.as_ref(), &authority.pages)?;
         Ok(Self {
-            base: Some(base), private: Some(private), streams: authority.streams,
-            routed: false, update_uncertain: false, retargets: 0, authority, client: None, parked: false,
+            base: Some(base),
+            private: Some(private),
+            streams: authority.streams,
+            routed: false,
+            update_uncertain: false,
+            retargets: 0,
+            authority,
+            client: None,
+            parked: false,
         })
     }
 
@@ -564,7 +603,11 @@ impl ExecutionDomain {
     /// Base routes were restored under the supplied halt proof. Keeping the
     /// detached lease never grants authority to a different client generation.
     pub(super) fn retain_idle(&self, _stopped: &DmaStopped) -> Result<(), &'static str> {
-        if self.routed || self.update_uncertain || self.parked || self.pending_bind_fault().is_some() {
+        if self.routed
+            || self.update_uncertain
+            || self.parked
+            || self.pending_bind_fault().is_some()
+        {
             return Err("a618 isolation: unsafe idle lease retention");
         }
         Ok(())
@@ -651,7 +694,9 @@ fn changed_pages(from: &[Page], to: &[Page]) -> Result<Vec<Page>, &'static str> 
             next += 1;
         }
         if to.get(next) != Some(page) {
-            changed.try_reserve(1).map_err(|_| "a618 isolation: delta allocation failed")?;
+            changed
+                .try_reserve(1)
+                .map_err(|_| "a618 isolation: delta allocation failed")?;
             changed.push(*page);
         }
     }
@@ -659,41 +704,41 @@ fn changed_pages(from: &[Page], to: &[Page]) -> Result<Vec<Page>, &'static str> 
 }
 
 fn map_pages(private: &dyn Domain, pages: &[Page]) -> Result<(), &'static str> {
-        let mut index = 0;
-        while index < pages.len() {
-            let page = pages[index];
-            let mut len = usize::try_from(page.range.size)
-                .map_err(|_| "a618 isolation: mapping length overflow")?;
-            index += 1;
-            // Authority has already checked/merged aliases page by page. Only
-            // adjacent virtual AND physical pages with identical authority may
-            // share a map call. The IOMMU still maps every page but synchronizes
-            // once per contiguous run, rather than once per 4 KiB page.
-            while let Some(next) = pages.get(index) {
-                if page.range.iova.checked_add(len as u64) != Some(next.range.iova)
-                    || page.physical.checked_add(len as u64) != Some(next.physical)
-                    || next.range.access != page.range.access
-                    || next.range.coherent != page.range.coherent
-                    || next.range.kernel != page.range.kernel
-                    || next.range.size != page.range.size
-                {
-                    break;
-                }
-                let Some(extended) = len.checked_add(page.range.size as usize) else {
-                    break;
-                };
-                len = extended;
-                index += 1;
+    let mut index = 0;
+    while index < pages.len() {
+        let page = pages[index];
+        let mut len = usize::try_from(page.range.size)
+            .map_err(|_| "a618 isolation: mapping length overflow")?;
+        index += 1;
+        // Authority has already checked/merged aliases page by page. Only
+        // adjacent virtual AND physical pages with identical authority may
+        // share a map call. The IOMMU still maps every page but synchronizes
+        // once per contiguous run, rather than once per 4 KiB page.
+        while let Some(next) = pages.get(index) {
+            if page.range.iova.checked_add(len as u64) != Some(next.range.iova)
+                || page.physical.checked_add(len as u64) != Some(next.physical)
+                || next.range.access != page.range.access
+                || next.range.coherent != page.range.coherent
+                || next.range.kernel != page.range.kernel
+                || next.range.size != page.range.size
+            {
+                break;
             }
-            private.map(
-                page.range.iova,
-                page.physical,
-                len,
-                page.range.access,
-                page.range.coherent,
-            )?;
+            let Some(extended) = len.checked_add(page.range.size as usize) else {
+                break;
+            };
+            len = extended;
+            index += 1;
         }
-        Ok(())
+        private.map(
+            page.range.iova,
+            page.physical,
+            len,
+            page.range.access,
+            page.range.coherent,
+        )?;
+    }
+    Ok(())
 }
 
 impl Drop for ExecutionDomain {
@@ -905,26 +950,62 @@ mod tests {
         assert!(command_mapping_size(8193, 8192, 4096).is_err());
         assert!(command_mapping_size(1, 8192, 0).is_err());
         let base = Arc::new(Fake::default());
-        base.map(0x200000, 0x800000, 2 * 1024 * 1024, 1, false).unwrap();
-        let range = Range { iova: 0x200000, size: 2 * 1024 * 1024, access: 1, coherent: false, kernel: true };
+        base.map(0x200000, 0x800000, 2 * 1024 * 1024, 1, false)
+            .unwrap();
+        let range = Range {
+            iova: 0x200000,
+            size: 2 * 1024 * 1024,
+            access: 1,
+            coherent: false,
+            kernel: true,
+        };
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range], 4096).unwrap();
-        owner.retarget(Authority::resolve(base.as_ref(), &[Range { size: size as u64, ..range }], 4096, 1).unwrap()).unwrap();
+        let mut owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range], 4096).unwrap();
+        owner
+            .retarget(
+                Authority::resolve(
+                    base.as_ref(),
+                    &[Range {
+                        size: size as u64,
+                        ..range
+                    }],
+                    4096,
+                    1,
+                )
+                .unwrap(),
+            )
+            .unwrap();
         assert_eq!(private.pages.lock().unwrap().len(), 3);
         assert_eq!(private.translate(0x203000), None);
-        assert_eq!(*private.unmaps.lock().unwrap(), [(0x203000, 2 * 1024 * 1024 - size)]);
+        assert_eq!(
+            *private.unmaps.lock().unwrap(),
+            [(0x203000, 2 * 1024 * 1024 - size)]
+        );
     }
 
     #[test]
     fn pinned_extents_match_segmented_walk_and_reject_missing_or_recycled_pages() {
         let base = base();
         let spans = vec![
-            PhysicalSpan { iova: 0x2000, physical: 0x30000, size: 4096 },
-            PhysicalSpan { iova: 0x1000, physical: 0x10000, size: 4096 },
+            PhysicalSpan {
+                iova: 0x2000,
+                physical: 0x30000,
+                size: 4096,
+            },
+            PhysicalSpan {
+                iova: 0x1000,
+                physical: 0x10000,
+                size: 4096,
+            },
         ];
         let pinned = PinnedTranslations::new(spans.clone(), 4096).unwrap();
-        let authority = Authority::resolve_with(&[range()], 4096, 1, |a| pinned.translate(a)).unwrap();
-        assert_eq!(authority, Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap());
+        let authority =
+            Authority::resolve_with(&[range()], 4096, 1, |a| pinned.translate(a)).unwrap();
+        assert_eq!(
+            authority,
+            Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap()
+        );
         assert_eq!(pinned.translate(0x2fff), Some(0x30fff));
         assert_eq!(pinned.translate(0x3000), None);
         assert_eq!(pinned.translate(0xfff), None);
@@ -934,22 +1015,39 @@ mod tests {
         let mut recycled = spans;
         recycled[1].physical = 0x50000;
         let recycled = PinnedTranslations::new(recycled, 4096).unwrap();
-        let changed = Authority::resolve_with(&[range()], 4096, 1, |a| recycled.translate(a)).unwrap();
+        let changed =
+            Authority::resolve_with(&[range()], 4096, 1, |a| recycled.translate(a)).unwrap();
         assert_ne!(authority, changed); // same IOVA, new pinned mapping identity
     }
 
     #[test]
     fn delta_keeps_large_image_and_maps_only_changed_uniform_page() {
         let base = Arc::new(Fake::default());
-        base.map(0x200000, 0x800000, 2 * 1024 * 1024, 3, true).unwrap();
+        base.map(0x200000, 0x800000, 2 * 1024 * 1024, 3, true)
+            .unwrap();
         base.map(0x600000, 0xc00000, 4096, 3, true).unwrap();
         base.map(0x601000, 0xd00000, 4096, 3, true).unwrap();
-        let image = Range { iova: 0x200000, size: 2 * 1024 * 1024, access: 1, coherent: true, kernel: false };
-        let uniform = Range { iova: 0x600000, size: 4096, ..image };
+        let image = Range {
+            iova: 0x200000,
+            size: 2 * 1024 * 1024,
+            access: 1,
+            coherent: true,
+            kernel: false,
+        };
+        let uniform = Range {
+            iova: 0x600000,
+            size: 4096,
+            ..image
+        };
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[image, uniform], 4096).unwrap();
+        let mut owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[image, uniform], 4096)
+                .unwrap();
         let initial_maps = private.maps.lock().unwrap().len();
-        let next = Range { iova: 0x601000, ..uniform };
+        let next = Range {
+            iova: 0x601000,
+            ..uniform
+        };
         let authority = Authority::resolve(base.as_ref(), &[image, next], 4096, 1).unwrap();
         owner.retarget(authority).unwrap();
         assert_eq!(private.maps.lock().unwrap().len(), initial_maps + 1);
@@ -966,13 +1064,32 @@ mod tests {
     fn delta_removes_old_pages_and_replaces_physical_permissions_and_coherency() {
         let base = base();
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1,
-            &[Range { access: 3, ..range() }], 4096).unwrap();
+        let mut owner = ExecutionDomain::prepare(
+            base.clone(),
+            private.clone(),
+            1,
+            &[Range {
+                access: 3,
+                ..range()
+            }],
+            4096,
+        )
+        .unwrap();
         base.pages.lock().unwrap().get_mut(&0x1000).unwrap().0 = 0x50000;
-        let next = Range { size: 128, access: 1, coherent: false, ..range() };
-        owner.retarget(Authority::resolve(base.as_ref(), &[next], 4096, 1).unwrap()).unwrap();
+        let next = Range {
+            size: 128,
+            access: 1,
+            coherent: false,
+            ..range()
+        };
+        owner
+            .retarget(Authority::resolve(base.as_ref(), &[next], 4096, 1).unwrap())
+            .unwrap();
         assert_eq!(*private.unmaps.lock().unwrap(), [(0x1000, 8192)]);
-        assert_eq!(*private.pages.lock().unwrap(), BTreeMap::from([(0x1000, (0x50000, 1, false))]));
+        assert_eq!(
+            *private.pages.lock().unwrap(),
+            BTreeMap::from([(0x1000, (0x50000, 1, false))])
+        );
         assert_eq!(owner.authority.pages.len(), 1);
     }
 
@@ -980,12 +1097,31 @@ mod tests {
     fn failed_delta_never_binds_or_reenters_cache_and_keeps_domains() {
         for fail_unmap in [false, true] {
             let base = base();
-            let private = Arc::new(Fake { fail_unmap, fail_map_after: Some(2), ..Fake::default() });
-            let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
-            let authority = Authority::resolve(base.as_ref(), &[Range { access: 3, ..range() }], 4096, 1).unwrap();
+            let private = Arc::new(Fake {
+                fail_unmap,
+                fail_map_after: Some(2),
+                ..Fake::default()
+            });
+            let mut owner =
+                ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096)
+                    .unwrap();
+            let authority = Authority::resolve(
+                base.as_ref(),
+                &[Range {
+                    access: 3,
+                    ..range()
+                }],
+                4096,
+                1,
+            )
+            .unwrap();
             assert!(owner.retarget(authority).is_err());
             assert!(owner.update_uncertain);
-            assert!(owner.enter_halted(&halt_for_switch(|_| true).unwrap()).is_err());
+            assert!(
+                owner
+                    .enter_halted(&halt_for_switch(|_| true).unwrap())
+                    .is_err()
+            );
             let mut cache = DomainCache::new();
             assert!(!cache.retain_restored(owner));
             assert!(private.events.lock().unwrap().is_empty());
@@ -997,18 +1133,37 @@ mod tests {
     fn faulted_or_routed_bank_cannot_be_retargeted() {
         let base = base();
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
-        let fault = DomainFault { context_fault_pending: true, global_status: 0, context_status: 0x402,
-            fault_address: 0x1000, syndrome0: 2, syndrome1: 3 };
+        let mut owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
+        let fault = DomainFault {
+            context_fault_pending: true,
+            global_status: 0,
+            context_status: 0x402,
+            fault_address: 0x1000,
+            syndrome0: 2,
+            syndrome1: 3,
+        };
         *private.fault.lock().unwrap() = Some(fault);
-        assert!(owner.retarget(Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap()).is_err());
+        assert!(
+            owner
+                .retarget(Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap())
+                .is_err()
+        );
         assert_eq!(*private.fault.lock().unwrap(), Some(fault));
         assert!(private.unmaps.lock().unwrap().is_empty());
         assert!(!owner.update_uncertain);
         *private.fault.lock().unwrap() = None;
-        owner.enter_halted(&halt_for_switch(|_| true).unwrap()).unwrap();
-        assert!(owner.retarget(Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap()).is_err());
-        owner.restore_halted(&halt_for_switch(|_| true).unwrap()).unwrap();
+        owner
+            .enter_halted(&halt_for_switch(|_| true).unwrap())
+            .unwrap();
+        assert!(
+            owner
+                .retarget(Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap())
+                .is_err()
+        );
+        owner
+            .restore_halted(&halt_for_switch(|_| true).unwrap())
+            .unwrap();
     }
 
     #[test]
@@ -1016,11 +1171,27 @@ mod tests {
         let base = base();
         let mut cache = DomainCache::new();
         for _ in 0..4 {
-            let mut owner = ExecutionDomain::prepare(base.clone(), Arc::new(Fake::default()), 1, &[range()], 4096).unwrap();
+            let mut owner = ExecutionDomain::prepare(
+                base.clone(),
+                Arc::new(Fake::default()),
+                1,
+                &[range()],
+                4096,
+            )
+            .unwrap();
             owner.retargets = 64;
             cache.retain_restored(owner);
         }
-        let changed = Authority::resolve(base.as_ref(), &[Range { access: 3, ..range() }], 4096, 1).unwrap();
+        let changed = Authority::resolve(
+            base.as_ref(),
+            &[Range {
+                access: 3,
+                ..range()
+            }],
+            4096,
+            1,
+        )
+        .unwrap();
         assert!(cache.take_retargetable(&changed).is_none());
         cache.entries[1].as_mut().unwrap().retargets = 63;
         let mut owner = cache.take_retargetable(&changed).unwrap();
@@ -1095,9 +1266,17 @@ mod tests {
         }
         fn unmap(&self, iova: u64, len: usize) -> Result<(), &'static str> {
             self.unmaps.lock().unwrap().push((iova, len));
-            if self.fail_unmap { return Err("unmap"); }
+            if self.fail_unmap {
+                return Err("unmap");
+            }
             for offset in (0..len).step_by(4096) {
-                assert!(self.pages.lock().unwrap().remove(&(iova + offset as u64)).is_some());
+                assert!(
+                    self.pages
+                        .lock()
+                        .unwrap()
+                        .remove(&(iova + offset as u64))
+                        .is_some()
+                );
             }
             Ok(())
         }
@@ -1145,21 +1324,27 @@ mod tests {
         assert_eq!(locate(0x2004), [Some(2), Some(1), Some(0)]);
         assert_eq!(locate(0x2100), [None, Some(2), Some(0)]);
         assert_eq!(locate(0x4000), [None, Some(0), None]);
-        assert_eq!(nearby_ranges(u64::MAX, [(1, 0), (u64::MAX, 2)].into_iter()), [None; 3]);
+        assert_eq!(
+            nearby_ranges(u64::MAX, [(1, 0), (u64::MAX, 2)].into_iter()),
+            [None; 3]
+        );
     }
 
     #[test]
     fn fault_pages_distinguish_wire_padding_and_unsubmitted_base_resources() {
         let base = base();
         let private = Arc::new(Fake::default());
-        let owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096)
-            .unwrap();
+        let owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
         // Page padding is mapped, although the byte range starts at 0x1080.
         let page = owner.diagnostic_pages(0x1000)[0].unwrap();
         assert_eq!(page.range.iova, 0x1000);
         assert_eq!(page.range.access, 1);
         assert_eq!(page.physical, 0x10000);
-        assert_eq!(nearby_ranges(0x1000, [(range().iova, range().size)].into_iter())[0], None);
+        assert_eq!(
+            nearby_ranges(0x1000, [(range().iova, range().size)].into_iter())[0],
+            None
+        );
         // A base mapping from a different context must not become authority.
         assert_eq!(base.translate(0x9000), Some(0x90000));
         let pages = owner.diagnostic_pages(0x9000);
@@ -1175,7 +1360,10 @@ mod tests {
     fn fault_far_at_readonly_range_end_is_outside_authority() {
         let far = 0x10ec0b000;
         let ranges = [(far - 0x40000, 0x40000), (far + 0x1000, 0x40000)];
-        assert_eq!(nearby_ranges(far, ranges.into_iter()), [None, Some(0), Some(1)]);
+        assert_eq!(
+            nearby_ranges(far, ranges.into_iter()),
+            [None, Some(0), Some(1)]
+        );
         assert_eq!(nearby_ranges(far - 1, ranges.into_iter())[0], Some(0));
     }
 
@@ -1624,7 +1812,8 @@ mod tests {
             syndrome1: 4,
         };
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
+        let mut owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
         let stopped = halt_for_switch(|_| true).unwrap();
         let page_iova = range().iova & !4095;
         let original = owner.diagnostic_domain().translate(page_iova);
@@ -1647,22 +1836,34 @@ mod tests {
         for status in [0x402, 0x40000402] {
             let base = base();
             let private = Arc::new(Fake::default());
-            let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
+            let mut owner =
+                ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096)
+                    .unwrap();
             let stopped = halt_for_switch(|_| true).unwrap();
             owner.enter_halted(&stopped).unwrap();
             owner.restore_halted(&stopped).unwrap();
             let mut cache = DomainCache::new();
             assert!(cache.retain_restored(owner));
             let original = DomainFault {
-                context_fault_pending: true, global_status: 0, context_status: status,
-                fault_address: 0x1115b3000, syndrome0: 3, syndrome1: 0x14000003,
+                context_fault_pending: true,
+                global_status: 0,
+                context_status: status,
+                fault_address: 0x1115b3000,
+                syndrome0: 3,
+                syndrome1: 0x14000003,
             };
             *private.fault.lock().unwrap() = Some(original);
             let authority = Authority::resolve(base.as_ref(), &[range()], 4096, 1).unwrap();
             let mut cached = cache.take_matching(&authority).unwrap();
-            let events = (base.events.lock().unwrap().clone(), private.events.lock().unwrap().clone());
+            let events = (
+                base.events.lock().unwrap().clone(),
+                private.events.lock().unwrap().clone(),
+            );
             assert_eq!(cached.pending_bind_fault(), Some((true, Some(original))));
-            assert_eq!(cached.enter_halted(&stopped), Err("a618 isolation: pending IOMMU fault before bind"));
+            assert_eq!(
+                cached.enter_halted(&stopped),
+                Err("a618 isolation: pending IOMMU fault before bind")
+            );
             assert!(!cached.routed);
             assert_eq!(*base.events.lock().unwrap(), events.0);
             assert_eq!(*private.events.lock().unwrap(), events.1);
@@ -1674,14 +1875,23 @@ mod tests {
     fn base_fault_is_attributed_to_base_but_format_only_can_bind() {
         let base = base();
         let private = Arc::new(Fake::default());
-        let mut owner = ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
+        let mut owner =
+            ExecutionDomain::prepare(base.clone(), private.clone(), 1, &[range()], 4096).unwrap();
         let mut fault = DomainFault {
-            context_fault_pending: true, global_status: 0, context_status: 0x402,
-            fault_address: 0x1234, syndrome0: 2, syndrome1: 0,
+            context_fault_pending: true,
+            global_status: 0,
+            context_status: 0x402,
+            fault_address: 0x1234,
+            syndrome0: 2,
+            syndrome1: 0,
         };
         *base.fault.lock().unwrap() = Some(fault);
         assert_eq!(owner.pending_bind_fault(), Some((false, Some(fault))));
-        assert!(owner.enter_halted(&halt_for_switch(|_| true).unwrap()).is_err());
+        assert!(
+            owner
+                .enter_halted(&halt_for_switch(|_| true).unwrap())
+                .is_err()
+        );
         assert!(base.events.lock().unwrap().is_empty());
         assert!(private.events.lock().unwrap().is_empty());
         fault.context_status = 0x400;

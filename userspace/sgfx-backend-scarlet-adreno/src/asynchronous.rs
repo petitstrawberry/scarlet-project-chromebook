@@ -5,12 +5,13 @@ use gpu_raw::GpuQueue;
 use sgfx_codegen_adreno_a6xx as codegen;
 use sgfx_core::backend::SubmitError;
 
+#[cfg(not(feature = "programmable"))]
+use crate::UnsupportedIrFeature;
 use crate::dispatch::Chunk;
 use crate::execute::validate_fixed_command_subset;
 use crate::preparation::{
     AsyncOperationBatch, ChunkBindings, NormalizationMemo, PreparedChunk, UPLOAD_ARENA_BYTES,
-    coalesce_async_operations, prepare_chunk,
-    split_async_operations, split_submission_operations,
+    coalesce_async_operations, prepare_chunk, split_async_operations, split_submission_operations,
 };
 use crate::resource::{ContextResources, RawBuffer, RawImage};
 use crate::scheduler::AdmissionError;
@@ -18,8 +19,6 @@ use crate::scheduler::AdmissionError;
 use crate::submission_profile::{Count, Outcome, Phase, Profile};
 use crate::wire::BoundObject;
 use crate::{ContextInner, IrSubmitError, Submission, ir, wire};
-#[cfg(not(feature = "programmable"))]
-use crate::UnsupportedIrFeature;
 
 /// Four native chunks can use disjoint staging simultaneously; an arbitrarily
 /// longer logical stream reuses them after their native fences retire.
@@ -244,7 +243,9 @@ impl ContextResources {
             .retain_buffers(&external_bindings, &mut buffers)
             .map_err(SubmitError::Rejected)?;
         #[cfg(feature = "programmable")]
-        self.fixed.retain(&external_bindings,&mut buffers).map_err(SubmitError::Rejected)?;
+        self.fixed
+            .retain(&external_bindings, &mut buffers)
+            .map_err(SubmitError::Rejected)?;
         let owner = Arc::new(DispatchOwner {
             queue: Arc::clone(queue),
             _resources: Arc::new(RetainedResources {
@@ -453,7 +454,11 @@ impl ContextResources {
                     });
                 }
                 ir::Command::BeginRenderPass(pass) => {
-                    operations.push(self.normalize_render_pass(*pass, &mut resources, &mut external_bindings)?);
+                    operations.push(self.normalize_render_pass(
+                        *pass,
+                        &mut resources,
+                        &mut external_bindings,
+                    )?);
                 }
                 ir::Command::EndRenderPass => operations.push(codegen::Operation::EndRenderPass),
                 ir::Command::SetPipeline(pipeline) => {
@@ -546,13 +551,24 @@ impl ContextResources {
         #[cfg(feature = "profile-submissions")]
         profile.enter(Phase::Split);
         #[cfg(feature = "programmable")]
-        {self.lower_programmable_nv12(&mut resources,&mut external_bindings,&mut operations)?;
-        self.lower_fixed(&mut pipelines,&mut resources,&mut external_bindings,&mut operations)?;}
+        {
+            self.lower_programmable_nv12(&mut resources, &mut external_bindings, &mut operations)?;
+            self.lower_fixed(
+                &mut pipelines,
+                &mut resources,
+                &mut external_bindings,
+                &mut operations,
+            )?;
+        }
         let mut pending = coalesce_async_operations(split_async_operations(&operations)?)?;
         pending.reverse();
         let mut chunks = Vec::new();
         let mut owned_bytes = 0usize;
-        while let Some(AsyncOperationBatch { operations, fallback }) = pending.pop() {
+        while let Some(AsyncOperationBatch {
+            operations,
+            fallback,
+        }) = pending.pop()
+        {
             if let [
                 codegen::Operation::WriteBuffer {
                     destination,
@@ -618,7 +634,8 @@ impl ContextResources {
                 &external_bindings,
                 0,
                 native_limit,
-            ).and_then(|(chunk, end)| {
+            )
+            .and_then(|(chunk, end)| {
                 if !fallback.is_empty() {
                     // A merged stream must pass the complete binding/relocation
                     // encode before discarding its original boundaries. The
@@ -653,7 +670,9 @@ impl ContextResources {
                 Err(_) if !fallback.is_empty() => {
                     // Only a speculative preflight failed. Recompile ORIGINAL
                     // boundaries before logical acceptance; never replay GPU work.
-                    pending.try_reserve(fallback.len()).map_err(|_| IrSubmitError::OutOfMemory)?;
+                    pending
+                        .try_reserve(fallback.len())
+                        .map_err(|_| IrSubmitError::OutOfMemory)?;
                     pending.extend(fallback.into_iter().rev().map(AsyncOperationBatch::single));
                 }
                 Err(

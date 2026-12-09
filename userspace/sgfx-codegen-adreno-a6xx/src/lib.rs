@@ -17,7 +17,7 @@ mod model;
 pub use compiler::compile;
 #[cfg(feature = "programmable")]
 pub use emit::native_private::{
-    NativePrivateMemory, PrivateMemoryLayout, PRIVATE_MEMORY_ALIGNMENT, validate_private_memory,
+    NativePrivateMemory, PRIVATE_MEMORY_ALIGNMENT, PrivateMemoryLayout, validate_private_memory,
 };
 pub use model::{
     Access, AddressEncoding, Capabilities, Chip, CompileError, CompileInput, DepthAttachment,
@@ -28,9 +28,9 @@ pub use model::{
 
 #[cfg(feature = "programmable")]
 pub use emit::native::{
-    NativeBinding, NativeBindingResource, NativeComputePipeline, NativeRenderPipeline, NativeShader,
-    NativeColorAttachment, NativeRenderPass,
-    validate_native_compute_pipeline, validate_native_render_pipeline, nv12_profile, nv12_sampler_profile,
+    NativeBinding, NativeBindingResource, NativeColorAttachment, NativeComputePipeline,
+    NativeRenderPass, NativeRenderPipeline, NativeShader, nv12_profile, nv12_sampler_profile,
+    validate_native_compute_pipeline, validate_native_render_pipeline,
 };
 
 pub use compiler::canonical_fixed_descriptor_supported;

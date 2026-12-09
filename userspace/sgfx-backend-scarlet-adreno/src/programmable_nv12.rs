@@ -173,18 +173,30 @@ fn merge(
     first.sort_by_key(|p| p.texture_slot);
     Ok(first)
 }
-fn shader_samplers(shader:&codegen::NativeShader,groups:&[(u32,Vec<codegen::NativeBinding>)])->Result<Vec<Nv12SamplerProfile>,IrSubmitError> {
-    let mut out=Vec::new();
+fn shader_samplers(
+    shader: &codegen::NativeShader,
+    groups: &[(u32, Vec<codegen::NativeBinding>)],
+) -> Result<Vec<Nv12SamplerProfile>, IrSubmitError> {
+    let mut out = Vec::new();
     for binding in &shader.artifact.bindings {
-        if binding.kind!=ShaderKind::Sampler {continue}
-        let resource=groups.iter().find(|(g,_)|*g==binding.group)
-            .and_then(|(_,bs)|bs.iter().find(|b|b.binding==binding.binding));
-        if let Some(codegen::NativeBinding {resource:codegen::NativeBindingResource::Sampler(sampler),..})=resource {
-            out.try_reserve(1).map_err(|_|IrSubmitError::OutOfMemory)?;
-            out.push(codegen::nv12_sampler_profile(binding.slot,*sampler));
+        if binding.kind != ShaderKind::Sampler {
+            continue;
+        }
+        let resource = groups
+            .iter()
+            .find(|(g, _)| *g == binding.group)
+            .and_then(|(_, bs)| bs.iter().find(|b| b.binding == binding.binding));
+        if let Some(codegen::NativeBinding {
+            resource: codegen::NativeBindingResource::Sampler(sampler),
+            ..
+        }) = resource
+        {
+            out.try_reserve(1).map_err(|_| IrSubmitError::OutOfMemory)?;
+            out.push(codegen::nv12_sampler_profile(binding.slot, *sampler));
         }
     }
-    out.sort_by_key(|p|p.slot);Ok(out)
+    out.sort_by_key(|p| p.slot);
+    Ok(out)
 }
 impl ContextResources {
     fn nv12_shader(
@@ -259,16 +271,25 @@ impl ContextResources {
         resources: &mut Vec<codegen::ResourceMeta>,
         bindings: &mut Vec<BoundObject>,
     ) -> Result<Pipeline, IrSubmitError> {
-        let mut samplers=if let Some(base)=render {
-            let mut all=shader_samplers(&base.vertex,groups)?;
-            for p in shader_samplers(&base.fragment,groups)? {
-                if let Some(old)=all.iter().find(|old|old.slot==p.slot) {
-                    if *old!=p {return Err(ir::Error::BindingLayoutMismatch.into())}
-                } else {all.push(p)}
+        let mut samplers = if let Some(base) = render {
+            let mut all = shader_samplers(&base.vertex, groups)?;
+            for p in shader_samplers(&base.fragment, groups)? {
+                if let Some(old) = all.iter().find(|old| old.slot == p.slot) {
+                    if *old != p {
+                        return Err(ir::Error::BindingLayoutMismatch.into());
+                    }
+                } else {
+                    all.push(p)
+                }
             }
             all
-        } else {shader_samplers(&compute.ok_or(IrSubmitError::ResourceTableMismatch)?.shader,groups)?};
-        samplers.sort_by_key(|p|p.slot);
+        } else {
+            shader_samplers(
+                &compute.ok_or(IrSubmitError::ResourceTableMismatch)?.shader,
+                groups,
+            )?
+        };
+        samplers.sort_by_key(|p| p.slot);
         if let Some(index) = self
             .programs
             .nv12
@@ -294,8 +315,18 @@ impl ContextResources {
             let map = pipeline_binding_map(base.descriptor.layout())?;
             let vs = shader_profiles(&base.vertex, groups, resources)?;
             let fs = shader_profiles(&base.fragment, groups, resources)?;
-            let vertex = self.nv12_shader(base.descriptor.vertex(), &map, &vs, &shader_samplers(&base.vertex,groups)?)?;
-            let fragment = self.nv12_shader(base.descriptor.fragment(), &map, &fs, &shader_samplers(&base.fragment,groups)?)?;
+            let vertex = self.nv12_shader(
+                base.descriptor.vertex(),
+                &map,
+                &vs,
+                &shader_samplers(&base.vertex, groups)?,
+            )?;
+            let fragment = self.nv12_shader(
+                base.descriptor.fragment(),
+                &map,
+                &fs,
+                &shader_samplers(&base.fragment, groups)?,
+            )?;
             validate_interface(&vertex.native.artifact, base.descriptor.layout())?;
             validate_interface(&fragment.native.artifact, base.descriptor.layout())?;
             let p = Arc::new(codegen::NativeRenderPipeline {

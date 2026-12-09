@@ -5,9 +5,9 @@ use super::*;
 mod builtin;
 #[path = "native_color.rs"]
 mod color;
-#[path="native_ycbcr.rs"]
+#[path = "native_ycbcr.rs"]
 mod ycbcr;
-pub use ycbcr::{nv12_profile,nv12_sampler_profile};
+pub use ycbcr::{nv12_profile, nv12_sampler_profile};
 #[path = "native_storage.rs"]
 mod storage;
 use alloc::{sync::Arc, vec};
@@ -132,8 +132,11 @@ fn validate_shader(shader: &NativeShader, stage: Stage) -> Result<(), CompileErr
         || m.max_half_reg >= 63
         || m.branchstack_hw > 127
         || m.num_samp < 0
-        || (m.num_samp > 16 && !(m.num_samp == 17 && m.nv12_reconstruction()
-            .map_err(|_|CompileError::InvalidResource)?.is_some_and(|r|r.nearest_sampler==Some(16))))
+        || (m.num_samp > 16
+            && !(m.num_samp == 17
+                && m.nv12_reconstruction()
+                    .map_err(|_| CompileError::InvalidResource)?
+                    .is_some_and(|r| r.nearest_sampler == Some(16))))
         || m.num_uavs > 32
         || m.num_ubos > 32
         || a.push_constant_bytes > 128
@@ -153,13 +156,8 @@ fn validate_shader(shader: &NativeShader, stage: Stage) -> Result<(), CompileErr
     {
         return Err(unsupported("native sample-mask output metadata"));
     }
-    if m.writes_stencilref
-        || m.writes_viewport
-        || m.sample_shading
-    {
-        return Err(unsupported(
-            "native multisample/layer interface",
-        ));
+    if m.writes_stencilref || m.writes_viewport || m.sample_shading {
+        return Err(unsupported("native multisample/layer interface"));
     }
     builtin::primitive_location(m, stage)?;
     builtin::validate_sample_profile(m, stage)?;
@@ -194,10 +192,24 @@ fn validate_shader(shader: &NativeShader, stage: Stage) -> Result<(), CompileErr
         }
     }
     ycbcr::validate_shader(a)?;
-    let typed = a.sampled_bindings().map_err(|_| CompileError::InvalidResource)?;
+    let typed = a
+        .sampled_bindings()
+        .map_err(|_| CompileError::InvalidResource)?;
     for b in &a.bindings {
-        if storage::is_image(b) && (b.slot >= 16 || m.num_ssbos != 16 || 16 + b.slot >= m.num_uavs
-            || !typed.as_ref().is_some_and(|list| list.iter().any(|t| t.group == b.group && t.binding == b.binding && t.slot == b.slot && t.ty == sgfx_shader_ir3::SampledBindingType::StorageTextureRgba8WriteOnly))) {
+        if storage::is_image(b)
+            && (b.slot >= 16
+                || m.num_ssbos != 16
+                || 16 + b.slot >= m.num_uavs
+                || !typed.as_ref().is_some_and(|list| {
+                    list.iter().any(|t| {
+                        t.group == b.group
+                            && t.binding == b.binding
+                            && t.slot == b.slot
+                            && t.ty
+                                == sgfx_shader_ir3::SampledBindingType::StorageTextureRgba8WriteOnly
+                    })
+                }))
+        {
             return Err(CompileError::InvalidResource);
         }
         if b.group >= 4
@@ -207,7 +219,8 @@ fn validate_shader(shader: &NativeShader, stage: Stage) -> Result<(), CompileErr
             || (matches!(
                 b.kind,
                 sgfx_shader_ir3::ResourceKind::Texture | sgfx_shader_ir3::ResourceKind::Sampler
-            ) && !storage::is_image(b) && b.slot >= m.num_samp as u32)
+            ) && !storage::is_image(b)
+                && b.slot >= m.num_samp as u32)
         {
             return Err(CompileError::InvalidResource);
         }
@@ -273,10 +286,12 @@ pub fn validate_native_render_pipeline(p: &NativeRenderPipeline) -> Result<(), C
         return Err(unsupported("native vertex layer/clip output interface"));
     }
     let f = &p.fragment.artifact.metadata;
-    if f.outputs
-        .iter()
-        .any(|o| o.slot != 0 && o.slot != 1 && !(o.slot == 3 && f.writes_smask) && !(4..4 + targets.len() as u32).contains(&o.slot))
-        || (targets.len() > 1 && f.outputs.iter().any(|o| o.slot == 1))
+    if f.outputs.iter().any(|o| {
+        o.slot != 0
+            && o.slot != 1
+            && !(o.slot == 3 && f.writes_smask)
+            && !(4..4 + targets.len() as u32).contains(&o.slot)
+    }) || (targets.len() > 1 && f.outputs.iter().any(|o| o.slot == 1))
     {
         return Err(unsupported("native fragment color output interface"));
     }
@@ -289,13 +304,14 @@ pub fn validate_native_render_pipeline(p: &NativeRenderPipeline) -> Result<(), C
         {
             return Err(unsupported("native graphics binding type mismatch"));
         }
-        let Some(v_slot) = storage::slot(v) else { continue; };
+        let Some(v_slot) = storage::slot(v) else {
+            continue;
+        };
         // Graphics UAVs share one hardware table. A pipeline-wide compiler
         // BindingMap prevents collisions; reject legacy per-module artifacts
         // with conflicting slots before one stage can replace another's UAV.
         if p.fragment.artifact.bindings.iter().any(|b| {
-            storage::slot(b) == Some(v_slot)
-                && (b.group, b.binding) != (v.group, v.binding)
+            storage::slot(b) == Some(v_slot) && (b.group, b.binding) != (v.group, v.binding)
         }) {
             return Err(unsupported("native graphics UAV slot collision"));
         }
@@ -481,7 +497,7 @@ pub(crate) fn compile_operation(
                 return Err(CompileError::InvalidState);
             }
             validate_native_render_pipeline(p)?;
-            s.native.fixed = matches!(op,Operation::SetFixedNativePipeline(_));
+            s.native.fixed = matches!(op, Operation::SetFixedNativePipeline(_));
             s.native.render = Some(p.clone());
             s.pipeline = None;
         }
@@ -557,11 +573,19 @@ pub(crate) fn compile_operation(
             s.native.vertices.retain(|(i, _, _)| i != slot);
             s.native.vertices.push((*slot, *buffer, *offset));
         }
-        Operation::SetTexture(id) if matches!(&c::find_resource(input.resources,*id)?.kind,
-            ResourceKind::Image(i) if matches!(i.format,ir::TextureFormat::Rgba16Float|ir::TextureFormat::Rgba32Float)) => {
-            if s.pass.is_none() {return Err(CompileError::InvalidState);}
-            color::sampled_descriptor(c::find_resource(input.resources,*id)?,None,input.capabilities.max_linear_pitch)?;
-            s.texture=Some(*id);
+        Operation::SetTexture(id)
+            if matches!(&c::find_resource(input.resources,*id)?.kind,
+            ResourceKind::Image(i) if matches!(i.format,ir::TextureFormat::Rgba16Float|ir::TextureFormat::Rgba32Float)) =>
+        {
+            if s.pass.is_none() {
+                return Err(CompileError::InvalidState);
+            }
+            color::sampled_descriptor(
+                c::find_resource(input.resources, *id)?,
+                None,
+                input.capabilities.max_linear_pitch,
+            )?;
+            s.texture = Some(*id);
         }
         Operation::SetDrawIndex(index) => {
             if s.pass.is_none() {
@@ -707,7 +731,10 @@ fn link(v: &Metadata, f: &Metadata) -> Result<Link, CompileError> {
             }
         }
         if i.slot != builtin::PRIMITIVE_ID_SLOT {
-            let output = v.outputs.iter().find(|o| o.slot == i.slot)
+            let output = v
+                .outputs
+                .iter()
+                .find(|o| o.slot == i.slot)
                 .ok_or(unsupported("unmatched native varying"))?;
             entries.push((output.regid, i.compmask, i.inloc));
         }
@@ -767,7 +794,7 @@ impl NativeState {
 pub(super) struct Descriptor {
     words: [u32; 16],
     address: Option<(ObjectRef, u64, u64, Access)>,
-    secondary: Option<(ObjectRef,u64,u64,Access)>,
+    secondary: Option<(ObjectRef, u64, u64, Access)>,
 }
 
 #[cfg(test)]
@@ -943,7 +970,10 @@ impl Emitter {
         self.packet4(ctrl, &[control])?;
         self.packet4(
             config,
-            &[0x100 | (m.num_samp.min(16) as u32) << 9 | (m.num_samp as u32) << 17 | m.num_uavs << 22],
+            &[0x100
+                | (m.num_samp.min(16) as u32) << 9
+                | (m.num_samp as u32) << 17
+                | m.num_uavs << 22],
         )?;
         self.packet4(instr, &[m.instrlen])?;
         self.packet4(constcfg, &[0x100 | m.constlen.div_ceil(4)])?;
@@ -1076,12 +1106,16 @@ impl Emitter {
                     self.extend_words(&d.words[4..6])?;
                 }
                 self.push_word(d.words[6])?;
-                if let Some((object,offset,size,access))=d.secondary {
+                if let Some((object, offset, size, access)) = d.secondary {
                     // NV12 UV plane is a separate READ span, not a base+size
                     // widening over the gap between producer image planes.
-                    if access!=Access::READ {return Err(CompileError::InvalidResource);}
-                    self.address_words(object,offset,size,access)?;
-                } else {self.extend_words(&d.words[7..9])?;}
+                    if access != Access::READ {
+                        return Err(CompileError::InvalidResource);
+                    }
+                    self.address_words(object, offset, size, access)?;
+                } else {
+                    self.extend_words(&d.words[7..9])?;
+                }
                 self.extend_words(&d.words[9..])?;
             }
             self.packet7(opcode::WAIT_MEM_WRITES, &[])
@@ -1147,8 +1181,16 @@ impl Emitter {
         let a = &shader.artifact;
         let m = &a.metadata;
         let stage = a.stage;
-        let nv12_profiles=m.nv12_profiles().map_err(|_|CompileError::InvalidResource)?.unwrap_or_default();
-        let reconstruction=if nv12_profiles.is_empty() {None}else{m.nv12_reconstruction().map_err(|_|CompileError::InvalidResource)?};
+        let nv12_profiles = m
+            .nv12_profiles()
+            .map_err(|_| CompileError::InvalidResource)?
+            .unwrap_or_default();
+        let reconstruction = if nv12_profiles.is_empty() {
+            None
+        } else {
+            m.nv12_reconstruction()
+                .map_err(|_| CompileError::InvalidResource)?
+        };
         let (_, sb, tb) = stage_load(stage);
         let empty = Descriptor {
             secondary: None,
@@ -1214,7 +1256,9 @@ impl Emitter {
                             if let Some((_, _, _, access)) = read.address.as_mut() {
                                 *access = Access::READ;
                             }
-                            *textures.get_mut(texslot).ok_or(CompileError::InvalidResource)? = read;
+                            *textures
+                                .get_mut(texslot)
+                                .ok_or(CompileError::InvalidResource)? = read;
                         }
                     }
                 }
@@ -1228,7 +1272,14 @@ impl Emitter {
                         *uavs.get_mut(slot).ok_or(CompileError::InvalidResource)? = d;
                         continue;
                     }
-                    if nv12_profiles.iter().any(|p|p.profile.texture_slot==b.slot) {return Err(unsupported("NV12 converted shader requires its exact imported texture profile"));}
+                    if nv12_profiles
+                        .iter()
+                        .any(|p| p.profile.texture_slot == b.slot)
+                    {
+                        return Err(unsupported(
+                            "NV12 converted shader requires its exact imported texture profile",
+                        ));
+                    }
                     let r = c::find_resource(input.resources, *object)?;
                     if b.slot as usize >= textures.len() {
                         return Err(CompileError::InvalidResource);
@@ -1236,11 +1287,25 @@ impl Emitter {
                     textures[b.slot as usize] =
                         color::sampled_descriptor(r, *view, input.capabilities.max_linear_pitch)?;
                 }
-                (sgfx_shader_ir3::ResourceKind::Texture,NativeBindingResource::Nv12Texture(object))=>{
-                    if storage::is_image(b)||b.writable||b.slot as usize>=textures.len() {return Err(CompileError::InvalidResource);}
-                    let resource=c::find_resource(input.resources,*object)?;
-                    if !state.fixed || !nv12_profiles.is_empty() {ycbcr::validate_bound(nv12_profiles.iter().find(|p|p.profile.texture_slot==b.slot),resource,b.slot)?;}
-                    textures[b.slot as usize]=color::nv12_descriptor(resource,input.capabilities.max_linear_pitch)?;
+                (
+                    sgfx_shader_ir3::ResourceKind::Texture,
+                    NativeBindingResource::Nv12Texture(object),
+                ) => {
+                    if storage::is_image(b) || b.writable || b.slot as usize >= textures.len() {
+                        return Err(CompileError::InvalidResource);
+                    }
+                    let resource = c::find_resource(input.resources, *object)?;
+                    if !state.fixed || !nv12_profiles.is_empty() {
+                        ycbcr::validate_bound(
+                            nv12_profiles
+                                .iter()
+                                .find(|p| p.profile.texture_slot == b.slot),
+                            resource,
+                            b.slot,
+                        )?;
+                    }
+                    textures[b.slot as usize] =
+                        color::nv12_descriptor(resource, input.capabilities.max_linear_pitch)?;
                 }
                 (
                     sgfx_shader_ir3::ResourceKind::Sampler,
@@ -1249,17 +1314,25 @@ impl Emitter {
                     if b.slot as usize * 4 + 4 > samplers.len() {
                         return Err(CompileError::InvalidResource);
                     }
-                    if let Some(r)=&reconstruction {
-                        if let Some(expected)=r.samplers.iter().find(|p|p.slot==b.slot) {
-                            if *expected!=ycbcr::nv12_sampler_profile(b.slot,*sampler) {
-                                return Err(unsupported("NV12 bound sampler does not match compiled reconstruction profile"));
+                    if let Some(r) = &reconstruction {
+                        if let Some(expected) = r.samplers.iter().find(|p| p.slot == b.slot) {
+                            if *expected != ycbcr::nv12_sampler_profile(b.slot, *sampler) {
+                                return Err(unsupported(
+                                    "NV12 bound sampler does not match compiled reconstruction profile",
+                                ));
                             }
-                        } else if nv12_profiles.iter().any(|p|p.sample_instructions>0)
-                            && [sampler.address_u(),sampler.address_v()].contains(&ir::AddressMode::ClampToBorder) {
-                            return Err(unsupported("NV12 border requires the bound sampler profile"));
+                        } else if nv12_profiles.iter().any(|p| p.sample_instructions > 0)
+                            && [sampler.address_u(), sampler.address_v()]
+                                .contains(&ir::AddressMode::ClampToBorder)
+                        {
+                            return Err(unsupported(
+                                "NV12 border requires the bound sampler profile",
+                            ));
                         }
-                    } else if nv12_profiles.iter().any(|p|p.sample_instructions>0)
-                        && [sampler.address_u(),sampler.address_v()].contains(&ir::AddressMode::ClampToBorder) {
+                    } else if nv12_profiles.iter().any(|p| p.sample_instructions > 0)
+                        && [sampler.address_u(), sampler.address_v()]
+                            .contains(&ir::AddressMode::ClampToBorder)
+                    {
                         return Err(unsupported("NV12 border requires reconstruction metadata"));
                     }
                     // Texture-specific LOD limits are enforced by each texture descriptor.
@@ -1282,15 +1355,27 @@ impl Emitter {
                 _ => return Err(CompileError::InvalidResource),
             }
         }
-        if let Some(r)=&reconstruction {
-            if let Some(slot)=r.nearest_sampler {
-                if a.bindings.iter().any(|b|b.kind==sgfx_shader_ir3::ResourceKind::Sampler && b.slot==slot) {
+        if let Some(r) = &reconstruction {
+            if let Some(slot) = r.nearest_sampler {
+                if a.bindings
+                    .iter()
+                    .any(|b| b.kind == sgfx_shader_ir3::ResourceKind::Sampler && b.slot == slot)
+                {
                     return Err(CompileError::InvalidResource);
                 }
-                let words=c::sampler_words(ir::SamplerDesc::new(ir::FilterMode::Nearest,ir::FilterMode::Nearest,
-                    ir::AddressMode::ClampToEdge,ir::AddressMode::ClampToEdge),0);
-                samplers.get_mut(slot as usize*4..slot as usize*4+4)
-                    .ok_or(CompileError::InvalidResource)?.copy_from_slice(&words);
+                let words = c::sampler_words(
+                    ir::SamplerDesc::new(
+                        ir::FilterMode::Nearest,
+                        ir::FilterMode::Nearest,
+                        ir::AddressMode::ClampToEdge,
+                        ir::AddressMode::ClampToEdge,
+                    ),
+                    0,
+                );
+                samplers
+                    .get_mut(slot as usize * 4..slot as usize * 4 + 4)
+                    .ok_or(CompileError::InvalidResource)?
+                    .copy_from_slice(&words);
             }
         }
         if let Some(ubo) = m.driver_ubos.first().filter(|u| u.idx >= 0) {
@@ -1408,9 +1493,14 @@ impl Emitter {
                 .filter(|b| storage::slot(b).is_some())
             {
                 if storage::is_image(b) {
-                    let NativeBindingResource::Texture { object, view } = state.binding(b.group,b.binding)? else { return Err(CompileError::InvalidResource); };
+                    let NativeBindingResource::Texture { object, view } =
+                        state.binding(b.group, b.binding)?
+                    else {
+                        return Err(CompileError::InvalidResource);
+                    };
                     let slot = storage::slot(b).unwrap() as usize;
-                    *uavs.get_mut(slot).ok_or(CompileError::InvalidResource)? = storage::descriptor(input,*object,*view)?;
+                    *uavs.get_mut(slot).ok_or(CompileError::InvalidResource)? =
+                        storage::descriptor(input, *object, *view)?;
                     continue;
                 }
                 let NativeBindingResource::Buffer {
@@ -1602,10 +1692,17 @@ impl Emitter {
             .iter()
             .find(|o| o.slot == 0)
             .map_or(252, |o| o.regid);
-        let sample_mask = m.outputs.iter().find(|o| o.slot == 3).map_or(252, |o| o.regid);
+        let sample_mask = m
+            .outputs
+            .iter()
+            .find(|o| o.slot == 3)
+            .map_or(252, |o| o.regid);
         // Mesa tu_shader.cc: SP sample-mask export register and RB coverage bit.
         // Emit the invalid reg and clear the bit again for a following plain FS.
-        self.packet4(SP_PS_OUTPUT_CNTL, &[depth << 8 | sample_mask << 16 | 252 << 24])?;
+        self.packet4(
+            SP_PS_OUTPUT_CNTL,
+            &[depth << 8 | sample_mask << 16 | 252 << 24],
+        )?;
         let mut regs = Vec::new();
         let mut components = 0;
         for i in 0..targets.len() {
@@ -1621,8 +1718,17 @@ impl Emitter {
         self.packet4(SP_PS_OUTPUT_REG, &regs)?;
         self.packet4(SP_PS_OUTPUT_MASK, &[components])?;
         self.packet4(RB_PS_OUTPUT_MASK, &[components])?;
-        self.packet4(RB_PS_OUTPUT_CNTL, &[(m.writes_pos as u32) << 1 | (m.writes_smask as u32) << 2])?;
-        if m.has_kill || m.writes_smask || m.no_earlyz || m.writes_pos || m.has_ssbo || m.num_uavs > 0 {
+        self.packet4(
+            RB_PS_OUTPUT_CNTL,
+            &[(m.writes_pos as u32) << 1 | (m.writes_smask as u32) << 2],
+        )?;
+        if m.has_kill
+            || m.writes_smask
+            || m.no_earlyz
+            || m.writes_pos
+            || m.has_ssbo
+            || m.num_uavs > 0
+        {
             // FRAG_WRITES_Z/KILL require late depth testing; disable early LRZ.
             self.packet4(RB_DEPTH_PLANE_CNTL, &[1])?;
             self.packet4(GRAS_SU_DEPTH_PLANE_CNTL, &[1])?;
@@ -1641,34 +1747,67 @@ impl Emitter {
     ) -> Result<(), CompileError> {
         let mut fixed_state;
         let native = if state.native.fixed {
-            fixed_state=state.native.clone();
-            let uniforms=state.uniforms.ok_or(CompileError::InvalidState)?;
-            let mut words=[0u32;24];
-            for (dst,value) in words[..16].iter_mut().zip(uniforms.transform().columns()) {*dst=value.to_bits();}
-            for (dst,value) in words[16..20].iter_mut().zip(uniforms.color().components()) {*dst=value.to_bits();}
-            let layout=&state.native.render.as_ref().ok_or(CompileError::InvalidState)?.descriptor;
-            if !layout.layout().bind_groups().is_empty() {
-                let texture=state.texture.ok_or(CompileError::InvalidState)?;
-                let resource=c::find_resource(input.resources,texture)?;
-                let ResourceKind::Image(image)=&resource.kind else {return Err(CompileError::InvalidResource);};
-                if !image.usage.contains(ir::TextureUsage::SAMPLED) {return Err(CompileError::InvalidResource);}
-                words[20]=u32::from(image.format==ir::TextureFormat::R8Unorm);
-                let sampler=state.sampler.ok_or(CompileError::InvalidState)?;
-                if sampler.compare().is_some() {return Err(unsupported("comparison sampler in fixed color program"));}
-                fixed_state.groups=vec![(0,vec![
-                    NativeBinding {binding:0,resource:if image.format==ir::TextureFormat::Nv12 {NativeBindingResource::Nv12Texture(texture)} else {NativeBindingResource::Texture {object:texture,view:None}}},
-                    NativeBinding {binding:1,resource:NativeBindingResource::Sampler(sampler)},
-                ])];
+            fixed_state = state.native.clone();
+            let uniforms = state.uniforms.ok_or(CompileError::InvalidState)?;
+            let mut words = [0u32; 24];
+            for (dst, value) in words[..16].iter_mut().zip(uniforms.transform().columns()) {
+                *dst = value.to_bits();
             }
-            for stage in 0..2 {for (word,value) in words.iter().enumerate() {
-                fixed_state.push[stage][word*4..word*4+4].copy_from_slice(&value.to_le_bytes());
-            }}
+            for (dst, value) in words[16..20].iter_mut().zip(uniforms.color().components()) {
+                *dst = value.to_bits();
+            }
+            let layout = &state
+                .native
+                .render
+                .as_ref()
+                .ok_or(CompileError::InvalidState)?
+                .descriptor;
+            if !layout.layout().bind_groups().is_empty() {
+                let texture = state.texture.ok_or(CompileError::InvalidState)?;
+                let resource = c::find_resource(input.resources, texture)?;
+                let ResourceKind::Image(image) = &resource.kind else {
+                    return Err(CompileError::InvalidResource);
+                };
+                if !image.usage.contains(ir::TextureUsage::SAMPLED) {
+                    return Err(CompileError::InvalidResource);
+                }
+                words[20] = u32::from(image.format == ir::TextureFormat::R8Unorm);
+                let sampler = state.sampler.ok_or(CompileError::InvalidState)?;
+                if sampler.compare().is_some() {
+                    return Err(unsupported("comparison sampler in fixed color program"));
+                }
+                fixed_state.groups = vec![(
+                    0,
+                    vec![
+                        NativeBinding {
+                            binding: 0,
+                            resource: if image.format == ir::TextureFormat::Nv12 {
+                                NativeBindingResource::Nv12Texture(texture)
+                            } else {
+                                NativeBindingResource::Texture {
+                                    object: texture,
+                                    view: None,
+                                }
+                            },
+                        },
+                        NativeBinding {
+                            binding: 1,
+                            resource: NativeBindingResource::Sampler(sampler),
+                        },
+                    ],
+                )];
+            }
+            for stage in 0..2 {
+                for (word, value) in words.iter().enumerate() {
+                    fixed_state.push[stage][word * 4..word * 4 + 4]
+                        .copy_from_slice(&value.to_le_bytes());
+                }
+            }
             &fixed_state
-        } else {&state.native};
-        let p = native
-            .render
-            .as_ref()
-            .ok_or(CompileError::InvalidState)?;
+        } else {
+            &state.native
+        };
+        let p = native.render.as_ref().ok_or(CompileError::InvalidState)?;
         validate_native_render_pipeline(p)?;
         let pass = state.pass.ok_or(CompileError::InvalidState)?;
         if count == 0 || instances == 0 {
@@ -2019,17 +2158,26 @@ mod nv12_table_tests {
     use super::*;
     #[test]
     fn immutable_table_reuse_includes_secondary_plane_address_and_size() {
-        let mut e=Emitter::new(65536);
-        let object=ObjectRef::External(ObjectId::new(1));
-        let mut d=Descriptor {words:[0;16],address:Some((object,0,1024,Access::READ)),secondary:Some((object,4096,512,Access::READ))};
-        let original=e.native_table(&[d]).unwrap();
-        assert_eq!(e.native_table(&[d]).unwrap(),original);
-        let initial_words=e.texture_words.len();
-        d.secondary=Some((object,8192,512,Access::READ));
-        let moved=e.native_table(&[d]).unwrap();
-        assert_ne!(original,moved);assert!(e.texture_words.len()>initial_words);
-        assert!(e.texture_fixups.iter().any(|f|f.object==object&&f.object_offset==8192&&f.required_size==512));
-        d.secondary=Some((object,8192,1024,Access::READ));
-        assert_ne!(e.native_table(&[d]).unwrap(),moved);
+        let mut e = Emitter::new(65536);
+        let object = ObjectRef::External(ObjectId::new(1));
+        let mut d = Descriptor {
+            words: [0; 16],
+            address: Some((object, 0, 1024, Access::READ)),
+            secondary: Some((object, 4096, 512, Access::READ)),
+        };
+        let original = e.native_table(&[d]).unwrap();
+        assert_eq!(e.native_table(&[d]).unwrap(), original);
+        let initial_words = e.texture_words.len();
+        d.secondary = Some((object, 8192, 512, Access::READ));
+        let moved = e.native_table(&[d]).unwrap();
+        assert_ne!(original, moved);
+        assert!(e.texture_words.len() > initial_words);
+        assert!(
+            e.texture_fixups
+                .iter()
+                .any(|f| f.object == object && f.object_offset == 8192 && f.required_size == 512)
+        );
+        d.secondary = Some((object, 8192, 1024, Access::READ));
+        assert_ne!(e.native_table(&[d]).unwrap(), moved);
     }
 }

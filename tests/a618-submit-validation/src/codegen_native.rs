@@ -90,13 +90,13 @@ fn validate_with_images(
     artifact: &RelocatablePm4,
     images: &[(u64, LinearImage)],
 ) -> Result<Vec<u32>, &'static str> {
-    validate_with_permissions(artifact,images, |_|wire::ACCESS_READ|wire::ACCESS_WRITE)
+    validate_with_permissions(artifact, images, |_| wire::ACCESS_READ | wire::ACCESS_WRITE)
 }
 fn validate_with_permissions(
-    artifact:&RelocatablePm4,
-    images:&[(u64,LinearImage)],
-    allowed:impl Fn(u64)->u32,
-)->Result<Vec<u32>,&'static str> {
+    artifact: &RelocatablePm4,
+    images: &[(u64, LinearImage)],
+    allowed: impl Fn(u64) -> u32,
+) -> Result<Vec<u32>, &'static str> {
     let resources: Vec<_> = artifact
         .accesses
         .iter()
@@ -227,7 +227,15 @@ fn graphics_uav_preload_authorizes_only_its_bounded_shared_table() {
     // A6xx XML assigns 0xa9f0 to CS bindless slot 4, not graphics UAVs.
     let bases: Vec<_> = Packets::new(&artifact.words)
         .map(Result::unwrap)
-        .filter(|p| matches!(p.header, Header::Type4 { register: 0xab1a, count: 2 }))
+        .filter(|p| {
+            matches!(
+                p.header,
+                Header::Type4 {
+                    register: 0xab1a,
+                    count: 2
+                }
+            )
+        })
         .map(|p| p.word_offset as usize)
         .collect();
     assert_eq!(bases.len(), 2); // both stages establish the shared table
@@ -1589,9 +1597,9 @@ fn native_primitive_id_routes_pass_strict_boundary_and_reserved_pc_bits_fail() {
 
 #[test]
 fn native_single_sample_builtin_interpolation_and_derivatives_pass_existing_strict_boundary() {
-    for center in [false,true] {
-        for derivatives in [false,true] {
-            let case = fixtures::native_single_sample_case(center,derivatives);
+    for center in [false, true] {
+        for derivatives in [false, true] {
+            let case = fixtures::native_single_sample_case(center, derivatives);
             let artifact = case.compile().unwrap();
             validate(&artifact);
         }
@@ -1605,33 +1613,72 @@ fn native_rg8_logical_render_target_passes_strict_boundary() {
 
 #[test]
 fn generated_fixed_general_layout_float_sampling_and_negative_base_pass_existing_native_boundary() {
-    for indexed in [false,true] {let case=fixtures::fixed_native_case(indexed);assert!(validate_with_images(&case.compile().unwrap(),&case_images(&case)).is_ok());}
+    for indexed in [false, true] {
+        let case = fixtures::fixed_native_case(indexed);
+        assert!(validate_with_images(&case.compile().unwrap(), &case_images(&case)).is_ok());
+    }
 }
 
 #[test]
 fn native_fixed_nv12_two_plane_relocations_pass_with_readonly_import_and_reject_write_authority() {
-    use sgfx_core::ir::*;
     use sgfx_codegen_adreno_a6xx::Access;
-    let c=fixtures::fixed_nv12_case(YcbcrConversion {matrix:YcbcrMatrix::Bt709,range:YcbcrRange::Limited,chroma_x:ChromaLocation::Midpoint,chroma_y:ChromaLocation::Midpoint});
-    let source=token(ObjectRef::External(fixtures::SOURCE));
-    let mut images=case_images(&c);
-    let image=&mut images.iter_mut().find(|(id,_)|*id==source).unwrap().1;
-    image.format=LinearImageFormat::Nv12 {uv_offset:4096,uv_size:512};
-    image.visible_size=4608;
-    let a=c.compile().unwrap();
-    let permissions=|id|if id==source {wire::ACCESS_READ}else{wire::ACCESS_READ|wire::ACCESS_WRITE};
-    validate_with_permissions(&a,&images,permissions).unwrap();
-    let mut wrong=a.clone();
-    for f in &mut wrong.fixups {if f.object==ObjectRef::External(fixtures::SOURCE)&&f.object_offset==4096 {f.access=Access::WRITE;}}
-    for r in &mut wrong.accesses {if r.object==ObjectRef::External(fixtures::SOURCE)&&r.offset==4096 {r.access=Access::WRITE;}}
-    assert!(validate_with_permissions(&wrong,&images,permissions).is_err());
+    use sgfx_core::ir::*;
+    let c = fixtures::fixed_nv12_case(YcbcrConversion {
+        matrix: YcbcrMatrix::Bt709,
+        range: YcbcrRange::Limited,
+        chroma_x: ChromaLocation::Midpoint,
+        chroma_y: ChromaLocation::Midpoint,
+    });
+    let source = token(ObjectRef::External(fixtures::SOURCE));
+    let mut images = case_images(&c);
+    let image = &mut images.iter_mut().find(|(id, _)| *id == source).unwrap().1;
+    image.format = LinearImageFormat::Nv12 {
+        uv_offset: 4096,
+        uv_size: 512,
+    };
+    image.visible_size = 4608;
+    let a = c.compile().unwrap();
+    let permissions = |id| {
+        if id == source {
+            wire::ACCESS_READ
+        } else {
+            wire::ACCESS_READ | wire::ACCESS_WRITE
+        }
+    };
+    validate_with_permissions(&a, &images, permissions).unwrap();
+    let mut wrong = a.clone();
+    for f in &mut wrong.fixups {
+        if f.object == ObjectRef::External(fixtures::SOURCE) && f.object_offset == 4096 {
+            f.access = Access::WRITE;
+        }
+    }
+    for r in &mut wrong.accesses {
+        if r.object == ObjectRef::External(fixtures::SOURCE) && r.offset == 4096 {
+            r.access = Access::WRITE;
+        }
+    }
+    assert!(validate_with_permissions(&wrong, &images, permissions).is_err());
 }
 #[test]
 fn generic_nv12_shader_real_conversion_and_queries_pass_unchanged_native_kernel_policy() {
-    let case=fixtures::generic_nv12_case();let a=case.compile().unwrap();let source=token(ObjectRef::External(fixtures::SOURCE));
-    let mut images=case_images(&case);let image=&mut images.iter_mut().find(|(id,_)|*id==source).unwrap().1;
-    image.format=LinearImageFormat::Nv12 {uv_offset:4096,uv_size:512};image.visible_size=4608;
-    validate_with_permissions(&a,&images,|id|if id==source {wire::ACCESS_READ}else{wire::ACCESS_READ|wire::ACCESS_WRITE}).unwrap();
+    let case = fixtures::generic_nv12_case();
+    let a = case.compile().unwrap();
+    let source = token(ObjectRef::External(fixtures::SOURCE));
+    let mut images = case_images(&case);
+    let image = &mut images.iter_mut().find(|(id, _)| *id == source).unwrap().1;
+    image.format = LinearImageFormat::Nv12 {
+        uv_offset: 4096,
+        uv_size: 512,
+    };
+    image.visible_size = 4608;
+    validate_with_permissions(&a, &images, |id| {
+        if id == source {
+            wire::ACCESS_READ
+        } else {
+            wire::ACCESS_READ | wire::ACCESS_WRITE
+        }
+    })
+    .unwrap();
 }
 
 #[cfg(feature = "live-compiler")]
@@ -1640,56 +1687,255 @@ fn canonical_nv12_and_programmable_draws_share_one_valid_submission() {
     use sgfx_codegen_adreno_a6xx::*;
     use sgfx_core::ir::*;
     use std::sync::Arc;
-    let mut case=fixtures::generic_nv12_case();
-    let Operation::SetProgrammablePipeline(converted)=&case.operations[1] else {panic!()};let converted=converted.clone();
-    let map=sgfx_shader_ir3::BindingMap::new(std::vec![
-        sgfx_shader_ir3::BindingAssignment {group:0,binding:0,kind:sgfx_shader_ir3::ResourceKind::Texture,slot:0},
-        sgfx_shader_ir3::BindingAssignment {group:0,binding:1,kind:sgfx_shader_ir3::ResourceKind::Sampler,slot:0}]).unwrap();
-    let source=include_str!("../../../userspace/sgfx-shader-ir3/tests/shaders/nv12_programmable.wgsl");
-    let ordinary=Arc::new(NativeRenderPipeline {descriptor:converted.descriptor.clone(),vertex:converted.vertex.clone(),fragment:NativeShader {private_memory:None,object:ObjectId::new(13),artifact:Arc::new(sgfx_shader_ir3::compile_with_bindings(sgfx_shader_ir3::Source::Wgsl(source),sgfx_shader_ir3::Stage::Fragment,"fs",&map).unwrap())}});
-    case.resources.push(fixtures::shader_resource(&ordinary.fragment));
-    let regular=ObjectId::new(6);let target=ObjectId::new(7);
-    let mut image=fixtures::image(regular,TextureUsage::SAMPLED|TextureUsage::COPY_DST);
-    image.size=65536;if let ResourceKind::Image(i)=&mut image.kind {i.extent=Extent2D::new(128,128).unwrap();i.planes[0].stride=512;i.planes[0].size=65536;}
-    case.resources.push(image);case.resources.push(fixtures::image(target,TextureUsage::RENDER_ATTACHMENT));
-    case.resources.push(fixtures::buffer(fixtures::VERTICES,144,BufferUsage::VERTEX|BufferUsage::COPY_DST));
-    let r=case.resources.iter_mut().find(|r|r.id==fixtures::SOURCE).unwrap();r.size=24576;
-    if let ResourceKind::Image(i)=&mut r.kind {i.extent=Extent2D::new(128,128).unwrap();i.planes=std::vec![PlaneLayout {offset:0,stride:128,size:16384},PlaneLayout {offset:16384,stride:128,size:8192}];}
-    let pipeline=PipelineMeta {id:PipelineId::new(99),descriptor:RenderPipelineDesc::new(TextureFormat::Bgra8Unorm,PrimitiveTopology::TriangleList,
-        VertexBufferLayout::new(24,std::vec![VertexAttribute::new(0,VertexFormat::Float32x4,0),VertexAttribute::new(1,VertexFormat::Float32x2,16)]).unwrap(),
-        FragmentProgram::Texture(TextureSampleMode::Rgba),BlendState::REPLACE,RasterState::new(CullMode::None,FrontFace::CounterClockwise)).unwrap()};
-    for uploads in [false,true] {
-        let mut ops=std::vec![];
-        if uploads {ops.push(Operation::WriteBuffer {destination:fixtures::VERTICES,offset:0,data:&[0;144]});ops.push(Operation::WriteTexture {destination:regular,area:PixelRect::new(0,0,128,128).unwrap(),bytes_per_row:512,data:&[0;65536]});}
+    let mut case = fixtures::generic_nv12_case();
+    let Operation::SetProgrammablePipeline(converted) = &case.operations[1] else {
+        panic!()
+    };
+    let converted = converted.clone();
+    let map = sgfx_shader_ir3::BindingMap::new(std::vec![
+        sgfx_shader_ir3::BindingAssignment {
+            group: 0,
+            binding: 0,
+            kind: sgfx_shader_ir3::ResourceKind::Texture,
+            slot: 0
+        },
+        sgfx_shader_ir3::BindingAssignment {
+            group: 0,
+            binding: 1,
+            kind: sgfx_shader_ir3::ResourceKind::Sampler,
+            slot: 0
+        }
+    ])
+    .unwrap();
+    let source =
+        include_str!("../../../userspace/sgfx-shader-ir3/tests/shaders/nv12_programmable.wgsl");
+    let ordinary = Arc::new(NativeRenderPipeline {
+        descriptor: converted.descriptor.clone(),
+        vertex: converted.vertex.clone(),
+        fragment: NativeShader {
+            private_memory: None,
+            object: ObjectId::new(13),
+            artifact: Arc::new(
+                sgfx_shader_ir3::compile_with_bindings(
+                    sgfx_shader_ir3::Source::Wgsl(source),
+                    sgfx_shader_ir3::Stage::Fragment,
+                    "fs",
+                    &map,
+                )
+                .unwrap(),
+            ),
+        },
+    });
+    case.resources
+        .push(fixtures::shader_resource(&ordinary.fragment));
+    let regular = ObjectId::new(6);
+    let target = ObjectId::new(7);
+    let mut image = fixtures::image(regular, TextureUsage::SAMPLED | TextureUsage::COPY_DST);
+    image.size = 65536;
+    if let ResourceKind::Image(i) = &mut image.kind {
+        i.extent = Extent2D::new(128, 128).unwrap();
+        i.planes[0].stride = 512;
+        i.planes[0].size = 65536;
+    }
+    case.resources.push(image);
+    case.resources
+        .push(fixtures::image(target, TextureUsage::RENDER_ATTACHMENT));
+    case.resources.push(fixtures::buffer(
+        fixtures::VERTICES,
+        144,
+        BufferUsage::VERTEX | BufferUsage::COPY_DST,
+    ));
+    let r = case
+        .resources
+        .iter_mut()
+        .find(|r| r.id == fixtures::SOURCE)
+        .unwrap();
+    r.size = 24576;
+    if let ResourceKind::Image(i) = &mut r.kind {
+        i.extent = Extent2D::new(128, 128).unwrap();
+        i.planes = std::vec![
+            PlaneLayout {
+                offset: 0,
+                stride: 128,
+                size: 16384
+            },
+            PlaneLayout {
+                offset: 16384,
+                stride: 128,
+                size: 8192
+            }
+        ];
+    }
+    let pipeline = PipelineMeta {
+        id: PipelineId::new(99),
+        descriptor: RenderPipelineDesc::new(
+            TextureFormat::Bgra8Unorm,
+            PrimitiveTopology::TriangleList,
+            VertexBufferLayout::new(
+                24,
+                std::vec![
+                    VertexAttribute::new(0, VertexFormat::Float32x4, 0),
+                    VertexAttribute::new(1, VertexFormat::Float32x2, 16)
+                ],
+            )
+            .unwrap(),
+            FragmentProgram::Texture(TextureSampleMode::Rgba),
+            BlendState::REPLACE,
+            RasterState::new(CullMode::None, FrontFace::CounterClockwise),
+        )
+        .unwrap(),
+    };
+    for uploads in [false, true] {
+        let mut ops = std::vec![];
+        if uploads {
+            ops.push(Operation::WriteBuffer {
+                destination: fixtures::VERTICES,
+                offset: 0,
+                data: &[0; 144],
+            });
+            ops.push(Operation::WriteTexture {
+                destination: regular,
+                area: PixelRect::new(0, 0, 128, 128).unwrap(),
+                bytes_per_row: 512,
+                data: &[0; 65536],
+            });
+        }
         ops.extend([
-            Operation::BeginRenderPass(RenderPass {target:fixtures::TARGET,area:PixelRect::new(0,0,16,16).unwrap(),load:LoadOp::Load,store:StoreOp::Store,depth:None}),
-            Operation::SetPipeline(pipeline.id),Operation::SetVertexBuffer {buffer:fixtures::VERTICES,offset:0},Operation::SetTexture(fixtures::SOURCE),Operation::SetSampler(fixtures::sampler()),
-            Operation::SetUniforms(DrawUniforms::new(Transform::identity(),Color::rgba(1.0,1.0,1.0,1.0).unwrap())),Operation::Draw {vertex_count:6,first_vertex:0},Operation::EndRenderPass,
-            Operation::BeginRenderPass(RenderPass {target,area:PixelRect::new(0,0,16,16).unwrap(),load:LoadOp::Load,store:StoreOp::Store,depth:None}),
-            Operation::SetProgrammablePipeline(converted.clone()),Operation::SetBindGroup {index:0,bindings:std::vec![NativeBinding {binding:0,resource:NativeBindingResource::Nv12Texture(fixtures::SOURCE)},NativeBinding {binding:1,resource:NativeBindingResource::Sampler(fixtures::sampler())}]},Operation::Draw {vertex_count:3,first_vertex:0},
-            Operation::SetProgrammablePipeline(ordinary.clone()),Operation::SetBindGroup {index:0,bindings:std::vec![NativeBinding {binding:0,resource:NativeBindingResource::Texture {object:regular,view:None}},NativeBinding {binding:1,resource:NativeBindingResource::Sampler(fixtures::sampler())}]},Operation::Draw {vertex_count:3,first_vertex:0},Operation::EndRenderPass]);
-        let a=compile(CompileInput {capabilities:Capabilities::a618(512*1024,131072),resources:&case.resources,pipelines:&[pipeline.clone()],operations:&ops}).unwrap();
-        let mut images=case_images(&case);let source=token(ObjectRef::External(fixtures::SOURCE));
-        let i=&mut images.iter_mut().find(|(id,_)|*id==source).unwrap().1;i.format=LinearImageFormat::Nv12 {uv_offset:16384,uv_size:8192};i.visible_size=24576;
-        let result=validate_with_permissions(&a,&images,|id|if id==source {wire::ACCESS_READ}else{wire::ACCESS_READ|wire::ACCESS_WRITE});
-        std::println!("actual mixed NV12 uploads={uploads} words={} accesses={} fixups={} result={:?}",a.words.len(),a.accesses.len(),a.fixups.len(),result.as_ref().map(|v|v.len()));
+            Operation::BeginRenderPass(RenderPass {
+                target: fixtures::TARGET,
+                area: PixelRect::new(0, 0, 16, 16).unwrap(),
+                load: LoadOp::Load,
+                store: StoreOp::Store,
+                depth: None,
+            }),
+            Operation::SetPipeline(pipeline.id),
+            Operation::SetVertexBuffer {
+                buffer: fixtures::VERTICES,
+                offset: 0,
+            },
+            Operation::SetTexture(fixtures::SOURCE),
+            Operation::SetSampler(fixtures::sampler()),
+            Operation::SetUniforms(DrawUniforms::new(
+                Transform::identity(),
+                Color::rgba(1.0, 1.0, 1.0, 1.0).unwrap(),
+            )),
+            Operation::Draw {
+                vertex_count: 6,
+                first_vertex: 0,
+            },
+            Operation::EndRenderPass,
+            Operation::BeginRenderPass(RenderPass {
+                target,
+                area: PixelRect::new(0, 0, 16, 16).unwrap(),
+                load: LoadOp::Load,
+                store: StoreOp::Store,
+                depth: None,
+            }),
+            Operation::SetProgrammablePipeline(converted.clone()),
+            Operation::SetBindGroup {
+                index: 0,
+                bindings: std::vec![
+                    NativeBinding {
+                        binding: 0,
+                        resource: NativeBindingResource::Nv12Texture(fixtures::SOURCE)
+                    },
+                    NativeBinding {
+                        binding: 1,
+                        resource: NativeBindingResource::Sampler(fixtures::sampler())
+                    }
+                ],
+            },
+            Operation::Draw {
+                vertex_count: 3,
+                first_vertex: 0,
+            },
+            Operation::SetProgrammablePipeline(ordinary.clone()),
+            Operation::SetBindGroup {
+                index: 0,
+                bindings: std::vec![
+                    NativeBinding {
+                        binding: 0,
+                        resource: NativeBindingResource::Texture {
+                            object: regular,
+                            view: None
+                        }
+                    },
+                    NativeBinding {
+                        binding: 1,
+                        resource: NativeBindingResource::Sampler(fixtures::sampler())
+                    }
+                ],
+            },
+            Operation::Draw {
+                vertex_count: 3,
+                first_vertex: 0,
+            },
+            Operation::EndRenderPass,
+        ]);
+        let a = compile(CompileInput {
+            capabilities: Capabilities::a618(512 * 1024, 131072),
+            resources: &case.resources,
+            pipelines: &[pipeline.clone()],
+            operations: &ops,
+        })
+        .unwrap();
+        let mut images = case_images(&case);
+        let source = token(ObjectRef::External(fixtures::SOURCE));
+        let i = &mut images.iter_mut().find(|(id, _)| *id == source).unwrap().1;
+        i.format = LinearImageFormat::Nv12 {
+            uv_offset: 16384,
+            uv_size: 8192,
+        };
+        i.visible_size = 24576;
+        let result = validate_with_permissions(&a, &images, |id| {
+            if id == source {
+                wire::ACCESS_READ
+            } else {
+                wire::ACCESS_READ | wire::ACCESS_WRITE
+            }
+        });
+        std::println!(
+            "actual mixed NV12 uploads={uploads} words={} accesses={} fixups={} result={:?}",
+            a.words.len(),
+            a.accesses.len(),
+            a.fixups.len(),
+            result.as_ref().map(|v| v.len())
+        );
         result.unwrap();
         // Keep the full canonical allocation in the wire relocation.
         // A prefetch exceeding that allocation must still be rejected.
         let preload = adreno_a6xx_pm4::Packets::new(&a.words)
             .map(|packet| packet.unwrap())
             .find_map(|packet| {
-                if !matches!(packet.header, adreno_a6xx_pm4::Header::Type7 {opcode:0x34,..})
-                    || packet.payload.len()!=3 || (packet.payload[0]>>18)&15!=12
-                    || (packet.payload[0]>>14)&3!=0 {return None;}
-                a.fixups.iter().position(|fixup| fixup.word_offset==packet.word_offset+2
-                    && fixup.object==ObjectRef::CanonicalShader(adreno_a6xx_shader_pack::ShaderVariant::FsNv12))
-            }).expect("canonical NV12 preload");
-        assert_eq!(a.fixups[preload].required_size,256);
-        let mut oversized=a.clone();
-        let control=a.fixups[preload].word_offset as usize-1;
-        oversized.words[control]=(oversized.words[control]&((1<<22)-1))|(3<<22);
-        assert_eq!(validate_with_permissions(&oversized,&images,|id|if id==source {wire::ACCESS_READ}else{wire::ACCESS_READ|wire::ACCESS_WRITE}),
-            Err("qcom-adreno-a618: relocation size does not match PM4 operation"));
+                if !matches!(
+                    packet.header,
+                    adreno_a6xx_pm4::Header::Type7 { opcode: 0x34, .. }
+                ) || packet.payload.len() != 3
+                    || (packet.payload[0] >> 18) & 15 != 12
+                    || (packet.payload[0] >> 14) & 3 != 0
+                {
+                    return None;
+                }
+                a.fixups.iter().position(|fixup| {
+                    fixup.word_offset == packet.word_offset + 2
+                        && fixup.object
+                            == ObjectRef::CanonicalShader(
+                                adreno_a6xx_shader_pack::ShaderVariant::FsNv12,
+                            )
+                })
+            })
+            .expect("canonical NV12 preload");
+        assert_eq!(a.fixups[preload].required_size, 256);
+        let mut oversized = a.clone();
+        let control = a.fixups[preload].word_offset as usize - 1;
+        oversized.words[control] = (oversized.words[control] & ((1 << 22) - 1)) | (3 << 22);
+        assert_eq!(
+            validate_with_permissions(&oversized, &images, |id| if id == source {
+                wire::ACCESS_READ
+            } else {
+                wire::ACCESS_READ | wire::ACCESS_WRITE
+            }),
+            Err("qcom-adreno-a618: relocation size does not match PM4 operation")
+        );
     }
 }

@@ -75,19 +75,27 @@ fn single_sample_real_shaders_emit_pixel_rate_state_without_new_hardware_modes()
         assert_eq!(values(&sample, 0x8810), [0]); // RB pixel rate
         assert_eq!(values(&sample, 0x8109), [0]); // LRZ pixel rate
         let quad_flags = (1 << 23) | (1 << 26);
-        assert_eq!(values(&sample, 0xa980)[0] & quad_flags,
-            if derivatives { quad_flags } else { 0 });
+        assert_eq!(
+            values(&sample, 0xa980)[0] & quad_flags,
+            if derivatives { quad_flags } else { 0 }
+        );
     }
 }
 
 #[test]
 fn fixed_native_lowering_keeps_feedback_and_vertex_bounds_fail_closed() {
-    let mut case=native_support::fixed_native_case(false);
+    let mut case = native_support::fixed_native_case(false);
     for operation in &mut case.operations {
-        if let sgfx_codegen_adreno_a6xx::Operation::SetTexture(id)=operation {*id=native_support::TARGET;}
+        if let sgfx_codegen_adreno_a6xx::Operation::SetTexture(id) = operation {
+            *id = native_support::TARGET;
+        }
     }
     assert!(case.compile().is_err());
-    let mut case=native_support::fixed_native_case(false);
-    case.resources.iter_mut().find(|r|r.id==native_support::VERTICES).unwrap().size=299;
+    let mut case = native_support::fixed_native_case(false);
+    case.resources
+        .iter_mut()
+        .find(|r| r.id == native_support::VERTICES)
+        .unwrap()
+        .size = 299;
     assert!(case.compile().is_err());
 }

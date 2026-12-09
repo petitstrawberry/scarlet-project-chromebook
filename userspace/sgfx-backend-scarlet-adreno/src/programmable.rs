@@ -7,14 +7,14 @@ use crate::{IrSubmitError, UnsupportedIrFeature, ir, resource::ContextResources}
 #[cfg(feature = "programmable")]
 use alloc::{sync::Arc, vec::Vec};
 
-#[cfg(feature="programmable")]
-#[path="programmable_nv12.rs"]
+#[cfg(feature = "programmable")]
+#[path = "programmable_nv12.rs"]
 mod nv12;
 
 #[derive(Default)]
 pub(crate) struct ProgramCache {
-    #[cfg(feature="programmable")]
-    nv12:nv12::Cache,
+    #[cfg(feature = "programmable")]
+    nv12: nv12::Cache,
     #[cfg(feature = "programmable")]
     modules: Vec<ir::ShaderModuleId>,
     #[cfg(feature = "programmable")]
@@ -289,7 +289,10 @@ impl ContextResources {
     ) -> Result<(), IrSubmitError> {
         self.resources.programmable_render_pipeline_ref(id)?;
         #[cfg(feature = "programmable")]
-        {self.programs.render.retain(|(key, _, _)| *key != id);self.programs.nv12.remove_render(id);}
+        {
+            self.programs.render.retain(|(key, _, _)| *key != id);
+            self.programs.nv12.remove_render(id);
+        }
         Ok(())
     }
 
@@ -299,7 +302,10 @@ impl ContextResources {
     ) -> Result<(), IrSubmitError> {
         self.resources.compute_pipeline_ref(id)?;
         #[cfg(feature = "programmable")]
-        {self.programs.compute.retain(|(key, _, _)| *key != id);self.programs.nv12.remove_compute(id);}
+        {
+            self.programs.compute.retain(|(key, _, _)| *key != id);
+            self.programs.nv12.remove_compute(id);
+        }
         Ok(())
     }
 
@@ -377,9 +383,13 @@ impl ContextResources {
         )?);
         allocation.write(0, &shader.allocation)?;
         // Reserve a distinct, bounded identity namespace for cache-owned scratch.
-        if object.raw() & 0xe000_0000 != 0x4000_0000 { return Err(IrSubmitError::OutOfMemory); }
+        if object.raw() & 0xe000_0000 != 0x4000_0000 {
+            return Err(IrSubmitError::OutOfMemory);
+        }
         let private_memory = crate::native_private::PrivateMemoryBuffer::create(
-            &self.context, codegen::ObjectId::new(object.raw() + 0x2000_0000), &shader.metadata,
+            &self.context,
+            codegen::ObjectId::new(object.raw() + 0x2000_0000),
+            &shader.metadata,
         )?;
         let record = Arc::new(ShaderRecord {
             native: codegen::NativeShader {
@@ -423,7 +433,9 @@ fn append_shader(
     resources: &mut Vec<codegen::ResourceMeta>,
     bindings: &mut Vec<BoundObject>,
 ) -> Result<(), IrSubmitError> {
-    if let Some(memory) = &record.private_memory { memory.append(resources, bindings)?; }
+    if let Some(memory) = &record.private_memory {
+        memory.append(resources, bindings)?;
+    }
     let id = record.native.object;
     if resources.iter().any(|resource| resource.id == id) {
         return Ok(());
@@ -468,7 +480,7 @@ impl ProgramCache {
     ) -> Result<(), IrSubmitError> {
         #[cfg(feature = "programmable")]
         {
-            self.nv12.retain(bindings,output)?;
+            self.nv12.retain(bindings, output)?;
             let records = self
                 .shaders
                 .iter()
@@ -476,7 +488,9 @@ impl ProgramCache {
                 .chain(self.render.iter().flat_map(|(_, _, shaders)| shaders))
                 .chain(self.compute.iter().map(|(_, _, shader)| shader));
             for record in records {
-                if let Some(memory) = &record.private_memory { memory.retain(bindings, output)?; }
+                if let Some(memory) = &record.private_memory {
+                    memory.retain(bindings, output)?;
+                }
                 if bindings
                     .iter()
                     .any(|binding| binding.attachment_token == record.allocation.attachment_token)
@@ -745,10 +759,25 @@ mod tests {
         let shader = sgfx_shader_ir3::compile(sgfx_shader_ir3::Source::Wgsl(
             "@group(0) @binding(0) var image:texture_storage_2d<rgba8unorm,write>; @compute @workgroup_size(1) fn main(){textureStore(image,vec2<i32>(0),vec4<f32>(1.0));}"
         ), sgfx_shader_ir3::Stage::Compute, "main").unwrap();
-        let layout = |ty, stage| ir::PipelineLayoutDesc::new(vec![ir::BindGroupLayoutDesc::new(vec![ir::BindGroupLayoutEntry::new(0,stage,ty)]).unwrap()]).unwrap();
-        let storage = ir::BindingType::StorageTexture { format:ir::TextureFormat::Rgba8Unorm, access:ir::StorageTextureAccess::WriteOnly };
+        let layout = |ty, stage| {
+            ir::PipelineLayoutDesc::new(vec![
+                ir::BindGroupLayoutDesc::new(vec![ir::BindGroupLayoutEntry::new(0, stage, ty)])
+                    .unwrap(),
+            ])
+            .unwrap()
+        };
+        let storage = ir::BindingType::StorageTexture {
+            format: ir::TextureFormat::Rgba8Unorm,
+            access: ir::StorageTextureAccess::WriteOnly,
+        };
         assert!(validate_interface(&shader, &layout(storage, ir::ShaderStages::COMPUTE)).is_ok());
-        assert!(validate_interface(&shader, &layout(ir::BindingType::SampledTexture, ir::ShaderStages::COMPUTE)).is_err());
+        assert!(
+            validate_interface(
+                &shader,
+                &layout(ir::BindingType::SampledTexture, ir::ShaderStages::COMPUTE)
+            )
+            .is_err()
+        );
         assert!(validate_interface(&shader, &layout(storage, ir::ShaderStages::FRAGMENT)).is_err());
     }
 
