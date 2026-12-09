@@ -124,7 +124,7 @@ pub(super) fn sampled_descriptor(
     let ResourceKind::Image(i) = &r.kind else {
         return Err(CompileError::InvalidResource);
     };
-    if i.format==ir::TextureFormat::Nv12 {
+    if i.format == ir::TextureFormat::Nv12 {
         return Err(unsupported("native NV12 YCbCr conversion not implemented"));
     }
     let color = if i.format == ir::TextureFormat::Depth32Float {
@@ -319,7 +319,14 @@ impl Emitter {
             let i = i as u32;
             let enabled = state.blend() != ir::BlendState::REPLACE;
             srgb_mask |= u32::from(t.srgb) << i;
-            let mask = u32::from(state.write_mask().bits()) & if t.alpha_mask { 1 } else if t.rg_mask { 3 } else { 15 };
+            let mask = u32::from(state.write_mask().bits())
+                & if t.alpha_mask {
+                    1
+                } else if t.rg_mask {
+                    3
+                } else {
+                    15
+                };
             if enabled {
                 blend |= 1 << i;
             }
@@ -327,14 +334,21 @@ impl Emitter {
                 RB_MRT_CONTROL + i * 8,
                 &[
                     0x60 | mask << 7 | if enabled { 3 } else { 0 },
-                    color_encoding::target_blend(c::blend_control(state.blend()), t.alpha_mask || t.rg_mask),
+                    color_encoding::target_blend(
+                        c::blend_control(state.blend()),
+                        t.alpha_mask || t.rg_mask,
+                    ),
                 ],
             )?;
             self.packet4(
                 RB_MRT_BUF_INFO + i * 8,
                 &[target.format
                     | t.tile_mode << 8
-                    | if t.alpha_mask { 3 << 13 } else { target.swap << 13 }],
+                    | if t.alpha_mask {
+                        3 << 13
+                    } else {
+                        target.swap << 13
+                    }],
             )?;
             self.packet4(
                 RB_MRT_PITCH + i * 8,
@@ -582,7 +596,7 @@ pub(super) fn depth_surface(
             stride: p.stride,
             tile_mode: TILE_MODE_3,
             alpha_mask: false,
-        rg_mask: false,
+            rg_mask: false,
             srgb: false,
             nv12: None,
             mip_levels: 1,
@@ -637,7 +651,7 @@ fn upload_depth(
             stride,
             tile_mode: 0,
             alpha_mask: false,
-        rg_mask: false,
+            rg_mask: false,
             srgb: false,
             nv12: None,
             mip_levels: 1,
@@ -783,16 +797,35 @@ impl Emitter {
 
 /// The exact combined A618 NV12 descriptor already used by canonical shaders.
 /// Matrix conversion is shader arithmetic; chroma siting is descriptor state.
-pub(super) fn nv12_descriptor(r:&ResourceMeta,max_pitch:u32)->Result<Descriptor,CompileError> {
-    let ResourceKind::Image(image)=&r.kind else {return Err(CompileError::InvalidResource);};
-    if image.format!=ir::TextureFormat::Nv12 {return Err(CompileError::InvalidResource);}
-    let t=c::require_image_surface(r,ir::TextureUsage::SAMPLED,max_pitch)?;
-    let uv=t.nv12.ok_or(CompileError::InvalidResource)?;
-    let mut words=[0u32;16];
+pub(super) fn nv12_descriptor(
+    r: &ResourceMeta,
+    max_pitch: u32,
+) -> Result<Descriptor, CompileError> {
+    let ResourceKind::Image(image) = &r.kind else {
+        return Err(CompileError::InvalidResource);
+    };
+    if image.format != ir::TextureFormat::Nv12 {
+        return Err(CompileError::InvalidResource);
+    }
+    let t = c::require_image_surface(r, ir::TextureUsage::SAMPLED, max_pitch)?;
+    let uv = t.nv12.ok_or(CompileError::InvalidResource)?;
+    let mut words = [0u32; 16];
     words[..4].copy_from_slice(&Emitter::texture_descriptor_prefix(t)?);
-    words[5]=1<<17;
-    words[6]=t.stride.checked_shl(8).ok_or(CompileError::Overflow)?;
-    Ok(Descriptor {words,
-        address:Some((ObjectRef::External(t.object),t.plane_offset,t.plane_size,Access::READ)),
-        secondary:Some((ObjectRef::External(t.object),uv.uv_offset,uv.uv_size,Access::READ))})
+    words[5] = 1 << 17;
+    words[6] = t.stride.checked_shl(8).ok_or(CompileError::Overflow)?;
+    Ok(Descriptor {
+        words,
+        address: Some((
+            ObjectRef::External(t.object),
+            t.plane_offset,
+            t.plane_size,
+            Access::READ,
+        )),
+        secondary: Some((
+            ObjectRef::External(t.object),
+            uv.uv_offset,
+            uv.uv_size,
+            Access::READ,
+        )),
+    })
 }

@@ -30,20 +30,20 @@ mod asynchronous;
 mod completion;
 mod dispatch;
 mod execute;
-mod preparation;
-mod programmable;
 #[cfg(feature = "programmable")]
 mod fixed_native;
 #[cfg(feature = "programmable")]
 mod native_private;
-#[cfg(feature = "programmable")]
-mod shader_artifact_cache;
+mod preparation;
+mod programmable;
 mod resource;
 mod scheduler;
+#[cfg(feature = "programmable")]
+mod shader_artifact_cache;
 #[cfg(feature = "profile-submissions")]
 mod submission_profile;
-mod wire;
 mod timestamp;
+mod wire;
 
 pub use completion::Submission;
 
@@ -1222,6 +1222,6 @@ mod tests {
     }
 }
 
-#[cfg(all(test,feature="programmable"))]
+#[cfg(all(test, feature = "programmable"))]
 #[path = "../../sgfx-codegen-adreno-a6xx/tests/native_support/mod.rs"]
 mod fixed_test_fixtures;

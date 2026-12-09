@@ -118,7 +118,9 @@ pub fn compile(input: CompileInput<'_>) -> Result<RelocatablePm4, CompileError> 
 
     for operation in input.operations {
         #[cfg(feature = "programmable")]
-        if crate::emit::native::compile_operation(&mut emitter, &mut state, input, operation)? { continue; }
+        if crate::emit::native::compile_operation(&mut emitter, &mut state, input, operation)? {
+            continue;
+        }
         match operation {
             Operation::CopyBufferToBuffer {
                 source,
@@ -437,7 +439,9 @@ pub fn compile(input: CompileInput<'_>) -> Result<RelocatablePm4, CompileError> 
     }
 
     #[cfg(feature = "programmable")]
-    if state.native.compute_pass { return Err(CompileError::InvalidState); }
+    if state.native.compute_pass {
+        return Err(CompileError::InvalidState);
+    }
     if state.pass.is_some() {
         return Err(CompileError::InvalidState);
     }
@@ -490,7 +494,10 @@ fn validate_tables(input: CompileInput<'_>) -> Result<(), CompileError> {
     Ok(())
 }
 
-pub(crate) fn find_resource(resources: &[ResourceMeta], id: ObjectId) -> Result<&ResourceMeta, CompileError> {
+pub(crate) fn find_resource(
+    resources: &[ResourceMeta],
+    id: ObjectId,
+) -> Result<&ResourceMeta, CompileError> {
     resources
         .iter()
         .find(|resource| resource.id == id)
@@ -572,7 +579,10 @@ pub(crate) fn validate_image_layout(
             image.extent.height(),
             texture.mip_levels,
             texture.array_layers,
-            image.storage_format.bytes_per_pixel().ok_or(CompileError::InvalidResource)?,
+            image
+                .storage_format
+                .bytes_per_pixel()
+                .ok_or(CompileError::InvalidResource)?,
         ) != Some(texture)
             || image.modifier != ImageModifier::Linear
             || plane.offset != 0
@@ -1185,7 +1195,9 @@ fn emit_texture_upload(
     let resource = find_resource(resources, destination)?;
     let surface = require_image_surface(resource, TextureUsage::COPY_DST, max_pitch)?;
     if surface.tile_mode != 0 {
-        return Err(CompileError::UnsupportedFeatureReason("tiled color upload requires GPU staging"));
+        return Err(CompileError::UnsupportedFeatureReason(
+            "tiled color upload requires GPU staging",
+        ));
     }
     validate_rect(area, surface)?;
     let ResourceKind::Image(image) = &resource.kind else {
@@ -1226,7 +1238,9 @@ fn emit_texture_upload(
         let start = row * bytes_per_row as usize;
         let source = &data[start..start + logical_row_size as usize];
         match image.format {
-            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb => pixels.extend_from_slice(source),
+            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb => {
+                pixels.extend_from_slice(source)
+            }
             TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb => {
                 for pixel in source.chunks_exact(4) {
                     pixels.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
@@ -1266,7 +1280,9 @@ fn emit_texture_upload(
 fn validate_pipeline_descriptor(pipeline: &PipelineMeta) -> Result<(), CompileError> {
     validate_fixed_descriptor(&pipeline.descriptor)
 }
-fn validate_fixed_descriptor(descriptor: &sgfx_core::ir::RenderPipelineDesc) -> Result<(), CompileError> {
+fn validate_fixed_descriptor(
+    descriptor: &sgfx_core::ir::RenderPipelineDesc,
+) -> Result<(), CompileError> {
     use sgfx_core::ir::{FrontFace, TextureSampleMode, VertexFormat};
     if !color_encoding::fixed_target(descriptor.target_format())
         || descriptor
@@ -1456,15 +1472,30 @@ mod sampler_tests {
 
 pub(crate) fn topology_word(t: sgfx_core::ir::PrimitiveTopology) -> u32 {
     use sgfx_core::ir::PrimitiveTopology::*;
-    match t { TriangleList=>4,TriangleStrip=>6,TriangleFan=>5,LineList=>2,LineStrip=>3,PointList=>9 }
+    match t {
+        TriangleList => 4,
+        TriangleStrip => 6,
+        TriangleFan => 5,
+        LineList => 2,
+        LineStrip => 3,
+        PointList => 9,
+    }
 }
-pub(crate) fn topology_accepts_count(t: sgfx_core::ir::PrimitiveTopology,n:u32) -> bool {
+pub(crate) fn topology_accepts_count(t: sgfx_core::ir::PrimitiveTopology, n: u32) -> bool {
     use sgfx_core::ir::PrimitiveTopology::*;
-    match t {TriangleList=>n>0 && n%3==0,TriangleStrip|TriangleFan=>n>=3,LineList=>n>0 && n%2==0,LineStrip=>n>=2,PointList=>n>0}
+    match t {
+        TriangleList => n > 0 && n % 3 == 0,
+        TriangleStrip | TriangleFan => n >= 3,
+        LineList => n > 0 && n % 2 == 0,
+        LineStrip => n >= 2,
+        PointList => n > 0,
+    }
 }
 
 /// Whether the canonical fixed shader pack implements this exact descriptor.
 /// False selects real generated native code; it never relaxes pack identity.
-pub fn canonical_fixed_descriptor_supported(descriptor:&sgfx_core::ir::RenderPipelineDesc)->bool {
+pub fn canonical_fixed_descriptor_supported(
+    descriptor: &sgfx_core::ir::RenderPipelineDesc,
+) -> bool {
     validate_fixed_descriptor(descriptor).is_ok()
 }

@@ -560,11 +560,18 @@ fn normalized_pass_switch_clears_srgb_state_before_r8_draw() {
     let mut first = normalized_case(&[F::Rgba8UnormSrgb]);
     let mut second = normalized_case(&[F::R8Unorm]);
     let id = ObjectId::new(99);
-    let mut target = second.resources.iter().find(|r| r.id == TARGET).unwrap().clone();
+    let mut target = second
+        .resources
+        .iter()
+        .find(|r| r.id == TARGET)
+        .unwrap()
+        .clone();
     target.id = id;
     first.resources.push(target);
     for op in &mut second.operations {
-        if let Operation::BeginNativeRenderPass(pass) = op {pass.colors[0].target = id;}
+        if let Operation::BeginNativeRenderPass(pass) = op {
+            pass.colors[0].target = id;
+        }
     }
     first.operations.extend(second.operations);
     let a = first.compile().unwrap();
@@ -576,12 +583,12 @@ fn normalized_pass_switch_clears_srgb_state_before_r8_draw() {
 #[test]
 fn rg8_draw_masks_missing_channels_and_uses_logical_destination_alpha_one() {
     let a = native_rg8_case().compile().unwrap();
-    assert_eq!(reg(&a,0x8820).last().unwrap() >> 7 & 15,3);
-    let blend = *reg(&a,0x8821).last().unwrap();
-    assert_eq!(blend & 31,1);
-    assert_eq!(blend >> 8 & 31,0);
-    assert_eq!(reg(&a,0x8c2c),[0]);
-    assert_eq!(reg(&a,0x8c2d),[255]);
-    assert_eq!(reg(&a,0x8c2e),[0]);
-    assert_eq!(reg(&a,0x8c2f),[255]);
+    assert_eq!(reg(&a, 0x8820).last().unwrap() >> 7 & 15, 3);
+    let blend = *reg(&a, 0x8821).last().unwrap();
+    assert_eq!(blend & 31, 1);
+    assert_eq!(blend >> 8 & 31, 0);
+    assert_eq!(reg(&a, 0x8c2c), [0]);
+    assert_eq!(reg(&a, 0x8c2d), [255]);
+    assert_eq!(reg(&a, 0x8c2e), [0]);
+    assert_eq!(reg(&a, 0x8c2f), [255]);
 }

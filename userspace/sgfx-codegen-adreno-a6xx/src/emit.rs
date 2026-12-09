@@ -399,7 +399,10 @@ impl Emitter {
             return Ok(());
         }
         #[cfg(feature = "programmable")]
-        let object = match object { ObjectRef::NativeShader(id) => ObjectRef::External(id), other => other };
+        let object = match object {
+            ObjectRef::NativeShader(id) => ObjectRef::External(id),
+            other => other,
+        };
         let mut merged_offset = offset;
         let mut merged_end = offset.checked_add(size).ok_or(CompileError::Overflow)?;
         let mut index = 0;
@@ -812,7 +815,10 @@ impl Emitter {
         // their cache barrier already precede all draws in the prologue.
         match draw.draw {
             DrawCall::NonIndexed { vertex_count, .. } => {
-                self.packet7(CP_DRAW_INDX_OFFSET, &[0x80 | draw.topology, 1, vertex_count])?;
+                self.packet7(
+                    CP_DRAW_INDX_OFFSET,
+                    &[0x80 | draw.topology, 1, vertex_count],
+                )?;
             }
             DrawCall::Indexed(indexed) => {
                 let initiator = match indexed.format {
@@ -845,16 +851,26 @@ impl Emitter {
         self.packet4(
             RB_MRT_CONTROL,
             &[
-                0x60 | (if draw.target.alpha_mask { 1 } else if draw.target.rg_mask { 3 } else { 15 }) << 7
+                0x60 | (if draw.target.alpha_mask {
+                    1
+                } else if draw.target.rg_mask {
+                    3
+                } else {
+                    15
+                }) << 7
                     | if draw.blend_enabled { 3 } else { 0 },
-                color_encoding::target_blend(draw.blend_control, draw.target.alpha_mask || draw.target.rg_mask),
+                color_encoding::target_blend(
+                    draw.blend_control,
+                    draw.target.alpha_mask || draw.target.rg_mask,
+                ),
             ],
         )?;
         self.packet4(
             RB_MRT_BUF_INFO,
             &[FORMAT_8_8_8_8_UNORM
                 | (draw.target.tile_mode << 8)
-                | color_encoding::target_swap(draw.target.alpha_mask, draw.target.tile_mode != 0) << 13],
+                | color_encoding::target_swap(draw.target.alpha_mask, draw.target.tile_mode != 0)
+                    << 13],
         )?;
         self.packet4(
             RB_MRT_PITCH,
@@ -1042,7 +1058,10 @@ impl Emitter {
         // the command stream itself.
         match draw.draw {
             DrawCall::NonIndexed { vertex_count, .. } => {
-                self.packet7(CP_DRAW_INDX_OFFSET, &[0x80 | draw.topology, 1, vertex_count])?;
+                self.packet7(
+                    CP_DRAW_INDX_OFFSET,
+                    &[0x80 | draw.topology, 1, vertex_count],
+                )?;
             }
             DrawCall::Indexed(indexed) => {
                 let initiator = match indexed.format {
@@ -1453,7 +1472,10 @@ impl Emitter {
         self.wait_for_idle()?;
         self.emit_coordinates(area, None)?;
         // Clear values are pre-encoded; linear A2D writes the exact bytes.
-        self.packet4(RB_A2D_CLEAR_COLOR_DW0, &normalized_clear_words(target, color))?;
+        self.packet4(
+            RB_A2D_CLEAR_COLOR_DW0,
+            &normalized_clear_words(target, color),
+        )?;
         self.emit_a2d_common(FORMAT_8_8_8_8_UNORM, 0, true, true)?;
         self.emit_destination(
             target,
@@ -1508,7 +1530,10 @@ impl Emitter {
         // Each blit's bounds are independently checked by the kernel.
         self.emit_coordinates(area, None)?;
         // Clear values are pre-encoded; linear A2D writes the exact bytes.
-        self.packet4(RB_A2D_CLEAR_COLOR_DW0, &normalized_clear_words(target, color))?;
+        self.packet4(
+            RB_A2D_CLEAR_COLOR_DW0,
+            &normalized_clear_words(target, color),
+        )?;
         self.emit_a2d_common(FORMAT_8_8_8_8_UNORM, 0, true, true)?;
         self.emit_destination(
             target,

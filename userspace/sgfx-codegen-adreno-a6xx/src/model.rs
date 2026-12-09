@@ -213,21 +213,47 @@ pub enum Operation<'data> {
     #[cfg(feature = "programmable")]
     SetComputePipeline(alloc::sync::Arc<crate::NativeComputePipeline>),
     #[cfg(feature = "programmable")]
-    SetBindGroup { index: u32, bindings: Vec<crate::NativeBinding> },
+    SetBindGroup {
+        index: u32,
+        bindings: Vec<crate::NativeBinding>,
+    },
     #[cfg(feature = "programmable")]
     BeginComputePass,
     #[cfg(feature = "programmable")]
     EndComputePass,
     #[cfg(feature = "programmable")]
-    Dispatch { x: u32, y: u32, z: u32 },
+    Dispatch {
+        x: u32,
+        y: u32,
+        z: u32,
+    },
     #[cfg(feature = "programmable")]
-    SetVertexBufferSlot { slot: u32, buffer: ObjectId, offset: u64 },
+    SetVertexBufferSlot {
+        slot: u32,
+        buffer: ObjectId,
+        offset: u64,
+    },
     #[cfg(feature = "programmable")]
-    DrawInstanced { vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32 },
+    DrawInstanced {
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    },
     #[cfg(feature = "programmable")]
-    DrawIndexedInstanced { index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32 },
+    DrawIndexedInstanced {
+        index_count: u32,
+        instance_count: u32,
+        first_index: u32,
+        base_vertex: i32,
+        first_instance: u32,
+    },
     #[cfg(feature = "programmable")]
-    SetPushConstants { stages: sgfx_core::ir::ShaderStages, offset: u32, data: &'data [u8] },
+    SetPushConstants {
+        stages: sgfx_core::ir::ShaderStages,
+        offset: u32,
+        data: &'data [u8],
+    },
     #[cfg(feature = "programmable")]
     SetDrawIndex(u32),
     /// Ordered GPU copy between two distinct buffer allocations.
@@ -417,7 +443,9 @@ impl AddressEncoding {
         match self {
             Self::GpuVa64 => words == [0, 0],
             #[cfg(feature = "programmable")]
-            Self::GpuVa49UboDescriptor => words.len() == 2 && words[0] == 0 && words[1] & 0x1ffff == 0,
+            Self::GpuVa49UboDescriptor => {
+                words.len() == 2 && words[0] == 0 && words[1] & 0x1ffff == 0
+            }
             Self::GpuVa49TexDescriptor => {
                 words.len() == 2 && words[0] == 0 && words[1] & 0x1ffff == 0
             }

@@ -382,8 +382,10 @@ impl ContextResources {
             return Ok(());
         }
         #[cfg(feature = "programmable")]
-        {self.lower_programmable_nv12(resources,external_bindings,operations)?;
-        self.lower_fixed(pipelines,resources,external_bindings,operations)?;}
+        {
+            self.lower_programmable_nv12(resources, external_bindings, operations)?;
+            self.lower_fixed(pipelines, resources, external_bindings, operations)?;
+        }
         let chunks = crate::preparation::split_async_operations(operations)?;
         let mut pending = Vec::new();
         pending

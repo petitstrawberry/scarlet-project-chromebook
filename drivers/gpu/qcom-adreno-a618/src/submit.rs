@@ -3,9 +3,9 @@
 //! Hostile-input validation and relocation for the A618 submit dialect.
 
 use alloc::vec::Vec;
-#[path="submit_private.rs"]
+#[path = "submit_private.rs"]
 mod submit_private;
-#[path="submit_storage.rs"]
+#[path = "submit_storage.rs"]
 mod submit_storage;
 
 use adreno_a6xx_pm4::{Header, Packet, Packets, opcode};
@@ -450,8 +450,9 @@ fn a2d_destination_format(value: u32) -> Option<(LinearImageFormat, ImageModifie
         FORMAT_16_16_16_16_FLOAT | FORMAT_32_32_32_32_FLOAT => {
             Some((native_color_format(value)?, ImageModifier::Linear))
         }
-        value if value == FORMAT_8_8_8_8_UNORM | A2D_COLOR_SWAP_WXYZ
-            || value == FORMAT_8_8_8_8_UNORM | (3 << 10) =>
+        value
+            if value == FORMAT_8_8_8_8_UNORM | A2D_COLOR_SWAP_WXYZ
+                || value == FORMAT_8_8_8_8_UNORM | (3 << 10) =>
         {
             Some((LinearImageFormat::Bgra8Unorm, ImageModifier::Linear))
         }
@@ -684,7 +685,9 @@ fn validate_native_type4(
     word: u32,
     addresses: &mut Vec<AddressField>,
 ) -> Option<Result<(), &'static str>> {
-    if let Some(result) = submit_private::validate_type4(register, payload, word, addresses) { return Some(result); }
+    if let Some(result) = submit_private::validate_type4(register, payload, word, addresses) {
+        return Some(result);
+    }
 
     let count = payload.len() as u32;
     // Mesa GRAS_SU_POLY_OFFSET_{SCALE,OFFSET,OFFSET_CLAMP} are float data.
@@ -700,10 +703,7 @@ fn validate_native_type4(
     }
     if register == GRAS_SU_CNTL {
         return Some(
-            if payload.len() == 1
-                && payload[0] & !0x2817 == 0
-                && payload[0] & 0x2010 == 0x2010
-            {
+            if payload.len() == 1 && payload[0] & !0x2817 == 0 && payload[0] & 0x2010 == 0x2010 {
                 Ok(())
             } else {
                 Err("a618: unsupported native raster control")
@@ -876,7 +876,9 @@ fn validate_native_type4(
 // relocation word spans do not overlap. All callers use that validated order.
 fn relocation_at(relocations: &[Relocation], word: u32) -> Option<&Relocation> {
     let index = relocations.partition_point(|relocation| relocation.pm4_word_offset < word);
-    relocations.get(index).filter(|relocation| relocation.pm4_word_offset == word)
+    relocations
+        .get(index)
+        .filter(|relocation| relocation.pm4_word_offset == word)
 }
 
 fn relocations_in_words(relocations: &[Relocation], start: u32, end: u32) -> &[Relocation] {
@@ -1008,7 +1010,11 @@ fn validate_native_type7(
             return Some(Err("a618: invalid graphics UAV load state"));
         }
         return Some(address_field(
-            addresses, word + 2, ACCESS_READ, false, Some(u64::from(units) * 64),
+            addresses,
+            word + 2,
+            ACCESS_READ,
+            false,
+            Some(u64::from(units) * 64),
         ));
     }
     if !matches!(opcode_value, CP_LOAD_STATE6_GEOM | CP_LOAD_STATE6_FRAG) || payload.len() < 3 {
@@ -1154,8 +1160,10 @@ fn validate_compute_sequences(
             .ok_or("a618: compute program must be initialized in this dispatch")?;
         let preload = segment_shader_preload_word(&segment, CP_LOAD_STATE6_FRAG, 13)
             .ok_or("a618: compute preload is missing")?;
-        let base = relocation_at(relocations, base).ok_or("a618: compute program relocation missing")?;
-        let preload = relocation_at(relocations, preload).ok_or("a618: compute preload relocation missing")?;
+        let base =
+            relocation_at(relocations, base).ok_or("a618: compute program relocation missing")?;
+        let preload = relocation_at(relocations, preload)
+            .ok_or("a618: compute preload relocation missing")?;
         if !matches!(base.source, RelocationSource::ShaderAttachment(_))
             || base.source != preload.source
             || base.resource_offset != preload.resource_offset
@@ -3404,7 +3412,9 @@ fn validate_pm4(
     if !native {
         validate_texture_initialization(decoded, &packets, &mut addresses, relocations)?;
     }
-    if native { submit_private::validate_sequences(&packets)?; }
+    if native {
+        submit_private::validate_sequences(&packets)?;
+    }
     validate_compute_sequences(&packets, relocations)?;
     if native {
         // Arbitrary shader address arithmetic cannot be proven from PM4.
@@ -3667,7 +3677,9 @@ pub(crate) fn validate_and_relocate_decoded(
             submit_storage::validate(&words, &relocation, &resource, attached_image)?;
         }
         let address = addresses[index];
-        if address.private_memory { submit_private::validate_resolved(&relocation, &resource, attached_image)?; }
+        if address.private_memory {
+            submit_private::validate_resolved(&relocation, &resource, attached_image)?;
+        }
         if address.required_size.is_some_and(|required| {
             if address.size_is_minimum
                 || matches!(relocation.source, RelocationSource::ShaderAttachment(_))
@@ -7035,102 +7047,142 @@ mod tests {
     }
     #[test]
     fn canonical_public_topologies_preserve_authority_and_reject_invalid_initiators() {
-        for format in [TextureFormat::Bgra8Unorm,TextureFormat::Rg8Unorm] {
-        for topology in [PrimitiveTopology::TriangleList,PrimitiveTopology::TriangleStrip,
-            PrimitiveTopology::TriangleFan,PrimitiveTopology::LineList,
-            PrimitiveTopology::LineStrip,PrimitiveTopology::PointList] {
-        for indexed in [false,true] {
+        for format in [TextureFormat::Bgra8Unorm, TextureFormat::Rg8Unorm] {
+            for topology in [
+                PrimitiveTopology::TriangleList,
+                PrimitiveTopology::TriangleStrip,
+                PrimitiveTopology::TriangleFan,
+                PrimitiveTopology::LineList,
+                PrimitiveTopology::LineStrip,
+                PrimitiveTopology::PointList,
+            ] {
+                for indexed in [false, true] {
+                    const PIPELINE: PipelineId = PipelineId::new(7);
+                    let resources = [
+                        image(TARGET, TextureUsage::RENDER_ATTACHMENT),
+                        ResourceMeta {
+                            id: BUFFER,
+                            size: 240,
+                            kind: ResourceKind::Buffer {
+                                usage: BufferUsage::VERTEX | BufferUsage::COPY_DST,
+                            },
+                        },
+                    ];
+                    let pipelines = [PipelineMeta {
+                        id: PIPELINE,
+                        descriptor: RenderPipelineDesc::new(
+                            format,
+                            topology,
+                            VertexBufferLayout::new(
+                                40,
+                                std::vec![
+                                    VertexAttribute::new(0, VertexFormat::Float32x4, 0),
+                                    VertexAttribute::new(1, VertexFormat::Float32x4, 16),
+                                ],
+                            )
+                            .unwrap(),
+                            FragmentProgram::VertexColor,
+                            BlendState::SOURCE_OVER_STRAIGHT_ALPHA,
+                            RasterState::new(CullMode::Back, FrontFace::CounterClockwise),
+                        )
+                        .unwrap(),
+                    }];
+                    let operations = [
+                        Operation::BeginRenderPass(RenderPass {
+                            target: TARGET,
+                            area: PixelRect::new(0, 0, 16, 16).unwrap(),
+                            load: LoadOp::Load,
+                            store: StoreOp::Store,
+                            depth: None,
+                        }),
+                        Operation::SetPipeline(PIPELINE),
+                        Operation::SetVertexBuffer {
+                            buffer: BUFFER,
+                            offset: 0,
+                        },
+                        Operation::SetUniforms(DrawUniforms::new(
+                            Transform::identity(),
+                            Color::rgba(1.0, 1.0, 1.0, 1.0).unwrap(),
+                        )),
+                        Operation::Draw {
+                            vertex_count: 6,
+                            first_vertex: 0,
+                        },
+                        Operation::EndRenderPass,
+                    ];
+                    let mut resources = resources.to_vec();
+                    if let ResourceKind::Image(image) = &mut resources[0].kind {
+                        image.format = format;
+                    }
+                    let mut operations = operations.to_vec();
+                    if indexed {
+                        let id = ObjectId::new(123);
+                        resources.push(ResourceMeta {
+                            id,
+                            size: 12,
+                            kind: ResourceKind::Buffer {
+                                usage: BufferUsage::INDEX,
+                            },
+                        });
+                        operations.insert(
+                            4,
+                            Operation::SetIndexBuffer {
+                                buffer: id,
+                                offset: 0,
+                                format: sgfx_core::ir::IndexFormat::Uint16,
+                            },
+                        );
+                        operations[5] = Operation::DrawIndexed {
+                            index_count: 6,
+                            first_index: 0,
+                            base_vertex: 0,
+                        };
+                    }
+                    let artifact = compile(CompileInput {
+                        capabilities: Capabilities::a618(512 * 1024, 4096),
+                        resources: &resources,
+                        pipelines: &pipelines,
+                        operations: &operations,
+                    })
+                    .unwrap();
 
-        const PIPELINE: PipelineId = PipelineId::new(7);
-        let resources = [
-            image(TARGET, TextureUsage::RENDER_ATTACHMENT),
-            ResourceMeta {
-                id: BUFFER,
-                size: 240,
-                kind: ResourceKind::Buffer {
-                    usage: BufferUsage::VERTEX | BufferUsage::COPY_DST,
-                },
-            },
-        ];
-        let pipelines = [PipelineMeta {
-            id: PIPELINE,
-            descriptor: RenderPipelineDesc::new(
-                format,
-                topology,
-                VertexBufferLayout::new(
-                    40,
-                    std::vec![
-                        VertexAttribute::new(0, VertexFormat::Float32x4, 0),
-                        VertexAttribute::new(1, VertexFormat::Float32x4, 16),
-                    ],
-                )
-                .unwrap(),
-                FragmentProgram::VertexColor,
-                BlendState::SOURCE_OVER_STRAIGHT_ALPHA,
-                RasterState::new(CullMode::Back, FrontFace::CounterClockwise),
-            )
-            .unwrap(),
-        }];
-        let operations = [
-            Operation::BeginRenderPass(RenderPass {
-                target: TARGET,
-                area: PixelRect::new(0, 0, 16, 16).unwrap(),
-                load: LoadOp::Load,
-                store: StoreOp::Store,
-                depth: None,
-            }),
-            Operation::SetPipeline(PIPELINE),
-            Operation::SetVertexBuffer {
-                buffer: BUFFER,
-                offset: 0,
-            },
-            Operation::SetUniforms(DrawUniforms::new(
-                Transform::identity(),
-                Color::rgba(1.0, 1.0, 1.0, 1.0).unwrap(),
-            )),
-            Operation::Draw {
-                vertex_count: 6,
-                first_vertex: 0,
-            },
-            Operation::EndRenderPass,
-        ];
-        let mut resources = resources.to_vec();
-        if let ResourceKind::Image(image)=&mut resources[0].kind {image.format=format;}
-        let mut operations = operations.to_vec();
-        if indexed {
-            let id = ObjectId::new(123);
-            resources.push(ResourceMeta {id,size:12,kind:ResourceKind::Buffer {usage:BufferUsage::INDEX}});
-            operations.insert(4,Operation::SetIndexBuffer {buffer:id,offset:0,format:sgfx_core::ir::IndexFormat::Uint16});
-            operations[5]=Operation::DrawIndexed {index_count:6,first_index:0,base_vertex:0};
-        }
-        let artifact = compile(CompileInput {
-            capabilities: Capabilities::a618(512 * 1024, 4096),
-            resources: &resources,
-            pipelines: &pipelines,
-            operations: &operations,
-        })
-        .unwrap();
-
-            assert!(accept_codegen(&artifact).is_ok(),"{topology:?} indexed={indexed}");
-            let packet = adreno_a6xx_pm4::Packets::new(&artifact.words).map(Result::unwrap)
+                    assert!(
+                        accept_codegen(&artifact).is_ok(),
+                        "{topology:?} indexed={indexed}"
+                    );
+                    let packet = adreno_a6xx_pm4::Packets::new(&artifact.words).map(Result::unwrap)
                 .find(|p| matches!(p.header,Header::Type7 {opcode,..} if opcode==super::CP_DRAW_INDX_OFFSET)).unwrap();
-            let offset = packet.word_offset as usize + 1;
-            for mode in [0,1,7,8,10,63] {
-                let mut invalid = artifact.clone();
-                invalid.words[offset]=(invalid.words[offset]&!63)|mode;
-                assert!(accept_codegen(&invalid).is_err(),"reserved mode={mode}");
+                    let offset = packet.word_offset as usize + 1;
+                    for mode in [0, 1, 7, 8, 10, 63] {
+                        let mut invalid = artifact.clone();
+                        invalid.words[offset] = (invalid.words[offset] & !63) | mode;
+                        assert!(accept_codegen(&invalid).is_err(), "reserved mode={mode}");
+                    }
+                    let mut invalid = artifact.clone();
+                    invalid.words[offset] |= 1 << 20;
+                    assert!(accept_codegen(&invalid).is_err());
+                    let mut invalid = artifact.clone();
+                    invalid.words[offset + 2] = 0;
+                    assert!(
+                        accept_codegen(&invalid).is_err(),
+                        "zero-count {topology:?} indexed={indexed} offset={offset} payload={:?}",
+                        &invalid.words[offset..offset + 3]
+                    );
+                }
             }
-            let mut invalid=artifact.clone();invalid.words[offset]|=1<<20;
-            assert!(accept_codegen(&invalid).is_err());
-            let mut invalid=artifact.clone();invalid.words[offset+2]=0;
-            assert!(accept_codegen(&invalid).is_err(),"zero-count {topology:?} indexed={indexed} offset={offset} payload={:?}",&invalid.words[offset..offset+3]);
-        }}}
+        }
     }
-
 }
 
 // Canonical programs use the same six non-binning public primitive modes as
 // native pipelines. Count rules do not weaken vertex/index address bounds.
-fn canonical_topology_count(mode:u32,count:u32)->bool {
-    match mode {4=>count>0 && count%3==0,5|6=>count>=3,2=>count>0 && count%2==0,3=>count>=2,9=>count>0,_=>false}
+fn canonical_topology_count(mode: u32, count: u32) -> bool {
+    match mode {
+        4 => count > 0 && count % 3 == 0,
+        5 | 6 => count >= 3,
+        2 => count > 0 && count % 2 == 0,
+        3 => count >= 2,
+        9 => count > 0,
+        _ => false,
+    }
 }

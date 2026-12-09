@@ -551,41 +551,103 @@ fn depth32_clear_test_and_write_are_a_relocatable_sysmem_stream() {
 
 #[test]
 fn narrow_and_srgb_uploads_use_exact_bgra_packing_and_logical_row_pitch() {
-    for format in [TextureFormat::Rg8Unorm,TextureFormat::Bgra8UnormSrgb,TextureFormat::Rgba8UnormSrgb] {
-        let bpp=format.bytes_per_pixel().unwrap() as usize;
-        let row=2*bpp;
-        let pitch=row+3;
-        let data:Vec<u8>=(0..pitch+row).map(|n|n as u8).collect();
-        let mut r=resources();
-        let target=r.iter_mut().find(|r|r.id==TARGET).unwrap();
-        let ResourceKind::Image(i)=&mut target.kind else{unreachable!()};
-        i.format=format;i.usage=TextureUsage::COPY_DST;
-        let ops=[Operation::WriteTexture{destination:TARGET,area:rect(1,2,2,2),bytes_per_row:pitch as u32,data:&data}];
-        let artifact=compile(CompileInput{capabilities:Capabilities::a618(512*1024,32768),resources:&r,pipelines:&[],operations:&ops}).unwrap();
-        let mut expected=Vec::new();
-        for y in 0..2 { for p in data[y*pitch..y*pitch+row].chunks_exact(bpp) {
-            match format {
-                TextureFormat::Rg8Unorm=>expected.extend_from_slice(&[0,p[1],p[0],255]),
-                TextureFormat::Rgba8UnormSrgb=>expected.extend_from_slice(&[p[2],p[1],p[0],p[3]]),
-                _=>expected.extend_from_slice(p),
+    for format in [
+        TextureFormat::Rg8Unorm,
+        TextureFormat::Bgra8UnormSrgb,
+        TextureFormat::Rgba8UnormSrgb,
+    ] {
+        let bpp = format.bytes_per_pixel().unwrap() as usize;
+        let row = 2 * bpp;
+        let pitch = row + 3;
+        let data: Vec<u8> = (0..pitch + row).map(|n| n as u8).collect();
+        let mut r = resources();
+        let target = r.iter_mut().find(|r| r.id == TARGET).unwrap();
+        let ResourceKind::Image(i) = &mut target.kind else {
+            unreachable!()
+        };
+        i.format = format;
+        i.usage = TextureUsage::COPY_DST;
+        let ops = [Operation::WriteTexture {
+            destination: TARGET,
+            area: rect(1, 2, 2, 2),
+            bytes_per_row: pitch as u32,
+            data: &data,
+        }];
+        let artifact = compile(CompileInput {
+            capabilities: Capabilities::a618(512 * 1024, 32768),
+            resources: &r,
+            pipelines: &[],
+            operations: &ops,
+        })
+        .unwrap();
+        let mut expected = Vec::new();
+        for y in 0..2 {
+            for p in data[y * pitch..y * pitch + row].chunks_exact(bpp) {
+                match format {
+                    TextureFormat::Rg8Unorm => expected.extend_from_slice(&[0, p[1], p[0], 255]),
+                    TextureFormat::Rgba8UnormSrgb => {
+                        expected.extend_from_slice(&[p[2], p[1], p[0], p[3]])
+                    }
+                    _ => expected.extend_from_slice(p),
+                }
             }
-        }}
-        assert!(artifact.generated_objects.iter().any(|o|o.kind==GeneratedObjectKind::Upload&&o.bytes==expected));
-        let writes:Vec<_>=artifact.fixups.iter().filter(|f|f.object==ObjectRef::External(TARGET)).collect();
-        assert_eq!(writes.len(),2);
-        assert!(writes.iter().all(|f|f.required_size==8&&f.access==Access::WRITE));
+        }
+        assert!(
+            artifact
+                .generated_objects
+                .iter()
+                .any(|o| o.kind == GeneratedObjectKind::Upload && o.bytes == expected)
+        );
+        let writes: Vec<_> = artifact
+            .fixups
+            .iter()
+            .filter(|f| f.object == ObjectRef::External(TARGET))
+            .collect();
+        assert_eq!(writes.len(), 2);
+        assert!(
+            writes
+                .iter()
+                .all(|f| f.required_size == 8 && f.access == Access::WRITE)
+        );
     }
 }
 
 #[test]
 fn linear_row_upload_cannot_write_tiled_color_memory() {
-    let resource=ResourceMeta {id:TARGET,size:4096,kind:ResourceKind::Image(ImageMeta {
-        conversion:None,texture:None,format:TextureFormat::Bgra8Unorm,storage_format:TextureFormat::Bgra8Unorm,
-        extent:Extent2D::new(64,16).unwrap(),usage:TextureUsage::COPY_DST,modifier:ImageModifier::A6xxTile6_3Color,
-        planes:vec![PlaneLayout{offset:0,stride:256,size:4096}],
-    })};
-    let ops=[Operation::WriteTexture{destination:TARGET,area:rect(0,0,1,1),bytes_per_row:4,data:&[1,2,3,4]}];
-    assert_eq!(compile(CompileInput{capabilities:Capabilities::a618(512*1024,32768),resources:&[resource],pipelines:&[],operations:&ops}).unwrap_err(),CompileError::UnsupportedFeatureReason("tiled color upload requires GPU staging"));
+    let resource = ResourceMeta {
+        id: TARGET,
+        size: 4096,
+        kind: ResourceKind::Image(ImageMeta {
+            conversion: None,
+            texture: None,
+            format: TextureFormat::Bgra8Unorm,
+            storage_format: TextureFormat::Bgra8Unorm,
+            extent: Extent2D::new(64, 16).unwrap(),
+            usage: TextureUsage::COPY_DST,
+            modifier: ImageModifier::A6xxTile6_3Color,
+            planes: vec![PlaneLayout {
+                offset: 0,
+                stride: 256,
+                size: 4096,
+            }],
+        }),
+    };
+    let ops = [Operation::WriteTexture {
+        destination: TARGET,
+        area: rect(0, 0, 1, 1),
+        bytes_per_row: 4,
+        data: &[1, 2, 3, 4],
+    }];
+    assert_eq!(
+        compile(CompileInput {
+            capabilities: Capabilities::a618(512 * 1024, 32768),
+            resources: &[resource],
+            pipelines: &[],
+            operations: &ops
+        })
+        .unwrap_err(),
+        CompileError::UnsupportedFeatureReason("tiled color upload requires GPU staging")
+    );
 }
 
 #[test]

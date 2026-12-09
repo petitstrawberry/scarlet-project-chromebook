@@ -77,10 +77,21 @@ pub(super) fn validate_bound(
 }
 
 /// Physical sampler state that affects logical NV12 reconstruction.
-pub fn nv12_sampler_profile(slot:u32,sampler:ir::SamplerDesc)->sgfx_shader_ir3::Nv12SamplerProfile {
-    let address=|v|match v {ir::AddressMode::Repeat=>0,ir::AddressMode::ClampToEdge=>1,
-        ir::AddressMode::MirrorRepeat=>2,ir::AddressMode::ClampToBorder=>3};
-    sgfx_shader_ir3::Nv12SamplerProfile {slot,address_u:address(sampler.address_u()),
-        address_v:address(sampler.address_v()),min_filter:u32::from(sampler.min_filter()==ir::FilterMode::Linear),
-        mag_filter:u32::from(sampler.mag_filter()==ir::FilterMode::Linear)}
+pub fn nv12_sampler_profile(
+    slot: u32,
+    sampler: ir::SamplerDesc,
+) -> sgfx_shader_ir3::Nv12SamplerProfile {
+    let address = |v| match v {
+        ir::AddressMode::Repeat => 0,
+        ir::AddressMode::ClampToEdge => 1,
+        ir::AddressMode::MirrorRepeat => 2,
+        ir::AddressMode::ClampToBorder => 3,
+    };
+    sgfx_shader_ir3::Nv12SamplerProfile {
+        slot,
+        address_u: address(sampler.address_u()),
+        address_v: address(sampler.address_v()),
+        min_filter: u32::from(sampler.min_filter() == ir::FilterMode::Linear),
+        mag_filter: u32::from(sampler.mag_filter() == ir::FilterMode::Linear),
+    }
 }

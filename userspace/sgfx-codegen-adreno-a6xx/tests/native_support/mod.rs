@@ -1071,7 +1071,7 @@ pub fn native_single_sample_case(center: bool, derivatives: bool) -> Case {
 
 /// RG8 uses the same expanded BGRA backing as production logical narrow images.
 pub fn native_rg8_case() -> Case {
-    let mut c = native_color_case(&[TextureFormat::Rg8Unorm],true);
+    let mut c = native_color_case(&[TextureFormat::Rg8Unorm], true);
     for r in &mut c.resources {
         if let ResourceKind::Image(i) = &mut r.kind {
             i.storage_format = TextureFormat::Bgra8Unorm;
@@ -1080,10 +1080,25 @@ pub fn native_rg8_case() -> Case {
     for op in &mut c.operations {
         if let Operation::SetProgrammablePipeline(p) = op {
             let p = Arc::make_mut(p);
-            p.descriptor = p.descriptor.clone().with_color_targets(vec![ColorTargetState::new(
-                TextureFormat::Rg8Unorm,BlendState::new(
-                    BlendComponent::new(BlendFactor::DestinationAlpha,BlendFactor::OneMinusDestinationAlpha,BlendOp::Add),
-                    BlendComponent::new(BlendFactor::One,BlendFactor::Zero,BlendOp::Add)),ColorWriteMask::ALL).unwrap()]).unwrap();
+            p.descriptor = p
+                .descriptor
+                .clone()
+                .with_color_targets(vec![
+                    ColorTargetState::new(
+                        TextureFormat::Rg8Unorm,
+                        BlendState::new(
+                            BlendComponent::new(
+                                BlendFactor::DestinationAlpha,
+                                BlendFactor::OneMinusDestinationAlpha,
+                                BlendOp::Add,
+                            ),
+                            BlendComponent::new(BlendFactor::One, BlendFactor::Zero, BlendOp::Add),
+                        ),
+                        ColorWriteMask::ALL,
+                    )
+                    .unwrap(),
+                ])
+                .unwrap();
         }
     }
     c
@@ -1092,91 +1107,313 @@ pub fn native_rg8_case() -> Case {
 /// Backend-generated fixed semantics using real source-built IR3, general VFD,
 /// native float source/target, and ordinary fixed state commands.
 pub fn fixed_native_case(indexed: bool) -> Case {
-    let mut vertex=shader("fixed_native_vs",Stage::Vertex,VS);
-    let mut fragment=shader("fixed_native_fs",Stage::Fragment,FS);
-    Arc::make_mut(&mut vertex.artifact).entry="vs".into();
-    Arc::make_mut(&mut fragment.artifact).entry="fs".into();
-    Arc::make_mut(&mut vertex.artifact).push_constant_bytes=96;
-    Arc::make_mut(&mut fragment.artifact).push_constant_bytes=96;
-    let table=ResourceTable::new();
-    let module=table.define_shader_module(ShaderModuleDesc::wgsl(include_str!("../native-fixtures/fixed_native.wgsl").into()).unwrap()).unwrap();
-    let group=BindGroupLayoutDesc::new(vec![
-        BindGroupLayoutEntry::new(0,ShaderStages::FRAGMENT,BindingType::SampledTexture),
-        BindGroupLayoutEntry::new(1,ShaderStages::FRAGMENT,BindingType::Sampler),
-    ]).unwrap();
-    let layout=PipelineLayoutDesc::new(vec![group]).unwrap().with_push_constant_ranges(vec![PushConstantRange::new(ShaderStages::VERTEX|ShaderStages::FRAGMENT,0,96).unwrap()]).unwrap();
-    let descriptor=ProgrammableRenderPipelineDesc::new(
-        ShaderEntryPoint::new(module,ShaderStage::Vertex,"vs".into()).unwrap(),
-        ShaderEntryPoint::new(module,ShaderStage::Fragment,"fs".into()).unwrap(),layout,
-        TextureFormat::Rgba16Float,None,PrimitiveTopology::TriangleStrip,BlendState::SOURCE_OVER_STRAIGHT_ALPHA,
-        RasterState::new(CullMode::Front,FrontFace::Clockwise)).unwrap().with_vertex_buffers(vec![
-            VertexBufferLayout::new(80,vec![VertexAttribute::new(0,VertexFormat::Float32x3,8),
-                VertexAttribute::new(1,VertexFormat::Unorm8x4,32),VertexAttribute::new(2,VertexFormat::Float32x2,56)]).unwrap()]).unwrap();
-    let pipeline=Arc::new(NativeRenderPipeline {descriptor,vertex,fragment});
-    let index=ObjectId::new(123);
-    let mut resources=vec![shader_resource(&pipeline.vertex),shader_resource(&pipeline.fragment),
-        native_image(TARGET,TextureFormat::Rgba16Float,TextureUsage::RENDER_ATTACHMENT),
-        native_image(SOURCE,TextureFormat::Rgba32Float,TextureUsage::SAMPLED),
-        buffer(VERTICES,320,BufferUsage::VERTEX)];
-    let mut operations=vec![Operation::BeginNativeRenderPass(NativeRenderPass {colors:vec![NativeColorAttachment {target:TARGET,load:LoadOp::Load,store:StoreOp::Store}],area:PixelRect::new(0,0,16,16).unwrap(),depth:None}),
-        Operation::SetFixedNativePipeline(pipeline),Operation::SetVertexBuffer {buffer:VERTICES,offset:0},
-        Operation::SetUniforms(DrawUniforms::new(Transform::identity(),Color::rgba(0.25,0.5,0.75,0.5).unwrap())),
-        Operation::SetTexture(SOURCE),Operation::SetSampler(SamplerDesc::new(FilterMode::Nearest,FilterMode::Nearest,AddressMode::ClampToEdge,AddressMode::ClampToEdge))];
-    if indexed {resources.push(buffer(index,8,BufferUsage::INDEX));operations.push(Operation::SetIndexBuffer {buffer:index,offset:0,format:IndexFormat::Uint16});operations.push(Operation::DrawIndexed {index_count:4,first_index:0,base_vertex:-1});}
-    else {operations.push(Operation::Draw {vertex_count:4,first_vertex:0});}
-    operations.push(Operation::EndRenderPass);Case {resources,operations}
+    let mut vertex = shader("fixed_native_vs", Stage::Vertex, VS);
+    let mut fragment = shader("fixed_native_fs", Stage::Fragment, FS);
+    Arc::make_mut(&mut vertex.artifact).entry = "vs".into();
+    Arc::make_mut(&mut fragment.artifact).entry = "fs".into();
+    Arc::make_mut(&mut vertex.artifact).push_constant_bytes = 96;
+    Arc::make_mut(&mut fragment.artifact).push_constant_bytes = 96;
+    let table = ResourceTable::new();
+    let module = table
+        .define_shader_module(
+            ShaderModuleDesc::wgsl(include_str!("../native-fixtures/fixed_native.wgsl").into())
+                .unwrap(),
+        )
+        .unwrap();
+    let group = BindGroupLayoutDesc::new(vec![
+        BindGroupLayoutEntry::new(0, ShaderStages::FRAGMENT, BindingType::SampledTexture),
+        BindGroupLayoutEntry::new(1, ShaderStages::FRAGMENT, BindingType::Sampler),
+    ])
+    .unwrap();
+    let layout = PipelineLayoutDesc::new(vec![group])
+        .unwrap()
+        .with_push_constant_ranges(vec![
+            PushConstantRange::new(ShaderStages::VERTEX | ShaderStages::FRAGMENT, 0, 96).unwrap(),
+        ])
+        .unwrap();
+    let descriptor = ProgrammableRenderPipelineDesc::new(
+        ShaderEntryPoint::new(module, ShaderStage::Vertex, "vs".into()).unwrap(),
+        ShaderEntryPoint::new(module, ShaderStage::Fragment, "fs".into()).unwrap(),
+        layout,
+        TextureFormat::Rgba16Float,
+        None,
+        PrimitiveTopology::TriangleStrip,
+        BlendState::SOURCE_OVER_STRAIGHT_ALPHA,
+        RasterState::new(CullMode::Front, FrontFace::Clockwise),
+    )
+    .unwrap()
+    .with_vertex_buffers(vec![
+        VertexBufferLayout::new(
+            80,
+            vec![
+                VertexAttribute::new(0, VertexFormat::Float32x3, 8),
+                VertexAttribute::new(1, VertexFormat::Unorm8x4, 32),
+                VertexAttribute::new(2, VertexFormat::Float32x2, 56),
+            ],
+        )
+        .unwrap(),
+    ])
+    .unwrap();
+    let pipeline = Arc::new(NativeRenderPipeline {
+        descriptor,
+        vertex,
+        fragment,
+    });
+    let index = ObjectId::new(123);
+    let mut resources = vec![
+        shader_resource(&pipeline.vertex),
+        shader_resource(&pipeline.fragment),
+        native_image(
+            TARGET,
+            TextureFormat::Rgba16Float,
+            TextureUsage::RENDER_ATTACHMENT,
+        ),
+        native_image(SOURCE, TextureFormat::Rgba32Float, TextureUsage::SAMPLED),
+        buffer(VERTICES, 320, BufferUsage::VERTEX),
+    ];
+    let mut operations = vec![
+        Operation::BeginNativeRenderPass(NativeRenderPass {
+            colors: vec![NativeColorAttachment {
+                target: TARGET,
+                load: LoadOp::Load,
+                store: StoreOp::Store,
+            }],
+            area: PixelRect::new(0, 0, 16, 16).unwrap(),
+            depth: None,
+        }),
+        Operation::SetFixedNativePipeline(pipeline),
+        Operation::SetVertexBuffer {
+            buffer: VERTICES,
+            offset: 0,
+        },
+        Operation::SetUniforms(DrawUniforms::new(
+            Transform::identity(),
+            Color::rgba(0.25, 0.5, 0.75, 0.5).unwrap(),
+        )),
+        Operation::SetTexture(SOURCE),
+        Operation::SetSampler(SamplerDesc::new(
+            FilterMode::Nearest,
+            FilterMode::Nearest,
+            AddressMode::ClampToEdge,
+            AddressMode::ClampToEdge,
+        )),
+    ];
+    if indexed {
+        resources.push(buffer(index, 8, BufferUsage::INDEX));
+        operations.push(Operation::SetIndexBuffer {
+            buffer: index,
+            offset: 0,
+            format: IndexFormat::Uint16,
+        });
+        operations.push(Operation::DrawIndexed {
+            index_count: 4,
+            first_index: 0,
+            base_vertex: -1,
+        });
+    } else {
+        operations.push(Operation::Draw {
+            vertex_count: 4,
+            first_vertex: 0,
+        });
+    }
+    operations.push(Operation::EndRenderPass);
+    Case {
+        resources,
+        operations,
+    }
 }
 
 /// Real generated conversion shader; both readonly producer planes retain one
 /// attachment identity and disjoint ranges. Used by codegen and kernel tests.
-pub fn fixed_nv12_case(conversion:YcbcrConversion)->Case {
-    let mut vertex=shader("fixed_nv12_vs",Stage::Vertex,VS);
-    let mut fragment=shader("fixed_nv12_fs",Stage::Fragment,FS);
-    for (s,name) in [(&mut vertex,"vs"),(&mut fragment,"fs")] {
-        let a=Arc::make_mut(&mut s.artifact);a.entry=name.into();a.push_constant_bytes=96;
+pub fn fixed_nv12_case(conversion: YcbcrConversion) -> Case {
+    let mut vertex = shader("fixed_nv12_vs", Stage::Vertex, VS);
+    let mut fragment = shader("fixed_nv12_fs", Stage::Fragment, FS);
+    for (s, name) in [(&mut vertex, "vs"), (&mut fragment, "fs")] {
+        let a = Arc::make_mut(&mut s.artifact);
+        a.entry = name.into();
+        a.push_constant_bytes = 96;
     }
-    let table=ResourceTable::new();
-    let module=table.define_shader_module(ShaderModuleDesc::wgsl(include_str!("../native-fixtures/fixed_nv12.wgsl").into()).unwrap()).unwrap();
-    let group=BindGroupLayoutDesc::new(vec![
-        BindGroupLayoutEntry::new(0,ShaderStages::FRAGMENT,BindingType::SampledTexture),
-        BindGroupLayoutEntry::new(1,ShaderStages::FRAGMENT,BindingType::Sampler)]).unwrap();
-    let layout=PipelineLayoutDesc::new(vec![group]).unwrap().with_push_constant_ranges(vec![PushConstantRange::new(ShaderStages::VERTEX|ShaderStages::FRAGMENT,0,96).unwrap()]).unwrap();
-    let descriptor=ProgrammableRenderPipelineDesc::new(
-        ShaderEntryPoint::new(module,ShaderStage::Vertex,"vs".into()).unwrap(),
-        ShaderEntryPoint::new(module,ShaderStage::Fragment,"fs".into()).unwrap(),layout,
-        TextureFormat::Bgra8Unorm,None,PrimitiveTopology::TriangleList,BlendState::REPLACE,
-        RasterState::new(CullMode::None,FrontFace::CounterClockwise)).unwrap().with_vertex_buffers(vec![
-            VertexBufferLayout::new(24,vec![VertexAttribute::new(0,VertexFormat::Float32x4,0),
-                VertexAttribute::new(1,VertexFormat::Float32x2,16)]).unwrap()]).unwrap();
-    let pipeline=Arc::new(NativeRenderPipeline {descriptor,vertex,fragment});
-    let resources=vec![shader_resource(&pipeline.vertex),shader_resource(&pipeline.fragment),image(TARGET,TextureUsage::RENDER_ATTACHMENT),
-        ResourceMeta {id:SOURCE,size:8192,kind:ResourceKind::Image(ImageMeta {format:TextureFormat::Nv12,storage_format:TextureFormat::Nv12,
-            extent:Extent2D::new(16,16).unwrap(),usage:TextureUsage::SAMPLED,modifier:ImageModifier::Linear,texture:None,conversion:Some(conversion),
-            planes:vec![PlaneLayout {offset:0,stride:64,size:1024},PlaneLayout {offset:4096,stride:64,size:512}]})},
-        buffer(VERTICES,72,BufferUsage::VERTEX)];
-    let operations=vec![Operation::BeginRenderPass(RenderPass {target:TARGET,area:PixelRect::new(0,0,16,16).unwrap(),load:LoadOp::Load,store:StoreOp::Store,depth:None}),
-        Operation::SetFixedNativePipeline(pipeline),Operation::SetVertexBuffer {buffer:VERTICES,offset:0},
-        Operation::SetUniforms(DrawUniforms::new(Transform::identity(),Color::rgba(1.0,1.0,1.0,1.0).unwrap())),
-        Operation::SetTexture(SOURCE),Operation::SetSampler(sampler()),Operation::Draw {vertex_count:3,first_vertex:0},Operation::EndRenderPass];
-    Case {resources,operations}
+    let table = ResourceTable::new();
+    let module = table
+        .define_shader_module(
+            ShaderModuleDesc::wgsl(include_str!("../native-fixtures/fixed_nv12.wgsl").into())
+                .unwrap(),
+        )
+        .unwrap();
+    let group = BindGroupLayoutDesc::new(vec![
+        BindGroupLayoutEntry::new(0, ShaderStages::FRAGMENT, BindingType::SampledTexture),
+        BindGroupLayoutEntry::new(1, ShaderStages::FRAGMENT, BindingType::Sampler),
+    ])
+    .unwrap();
+    let layout = PipelineLayoutDesc::new(vec![group])
+        .unwrap()
+        .with_push_constant_ranges(vec![
+            PushConstantRange::new(ShaderStages::VERTEX | ShaderStages::FRAGMENT, 0, 96).unwrap(),
+        ])
+        .unwrap();
+    let descriptor = ProgrammableRenderPipelineDesc::new(
+        ShaderEntryPoint::new(module, ShaderStage::Vertex, "vs".into()).unwrap(),
+        ShaderEntryPoint::new(module, ShaderStage::Fragment, "fs".into()).unwrap(),
+        layout,
+        TextureFormat::Bgra8Unorm,
+        None,
+        PrimitiveTopology::TriangleList,
+        BlendState::REPLACE,
+        RasterState::new(CullMode::None, FrontFace::CounterClockwise),
+    )
+    .unwrap()
+    .with_vertex_buffers(vec![
+        VertexBufferLayout::new(
+            24,
+            vec![
+                VertexAttribute::new(0, VertexFormat::Float32x4, 0),
+                VertexAttribute::new(1, VertexFormat::Float32x2, 16),
+            ],
+        )
+        .unwrap(),
+    ])
+    .unwrap();
+    let pipeline = Arc::new(NativeRenderPipeline {
+        descriptor,
+        vertex,
+        fragment,
+    });
+    let resources = vec![
+        shader_resource(&pipeline.vertex),
+        shader_resource(&pipeline.fragment),
+        image(TARGET, TextureUsage::RENDER_ATTACHMENT),
+        ResourceMeta {
+            id: SOURCE,
+            size: 8192,
+            kind: ResourceKind::Image(ImageMeta {
+                format: TextureFormat::Nv12,
+                storage_format: TextureFormat::Nv12,
+                extent: Extent2D::new(16, 16).unwrap(),
+                usage: TextureUsage::SAMPLED,
+                modifier: ImageModifier::Linear,
+                texture: None,
+                conversion: Some(conversion),
+                planes: vec![
+                    PlaneLayout {
+                        offset: 0,
+                        stride: 64,
+                        size: 1024,
+                    },
+                    PlaneLayout {
+                        offset: 4096,
+                        stride: 64,
+                        size: 512,
+                    },
+                ],
+            }),
+        },
+        buffer(VERTICES, 72, BufferUsage::VERTEX),
+    ];
+    let operations = vec![
+        Operation::BeginRenderPass(RenderPass {
+            target: TARGET,
+            area: PixelRect::new(0, 0, 16, 16).unwrap(),
+            load: LoadOp::Load,
+            store: StoreOp::Store,
+            depth: None,
+        }),
+        Operation::SetFixedNativePipeline(pipeline),
+        Operation::SetVertexBuffer {
+            buffer: VERTICES,
+            offset: 0,
+        },
+        Operation::SetUniforms(DrawUniforms::new(
+            Transform::identity(),
+            Color::rgba(1.0, 1.0, 1.0, 1.0).unwrap(),
+        )),
+        Operation::SetTexture(SOURCE),
+        Operation::SetSampler(sampler()),
+        Operation::Draw {
+            vertex_count: 3,
+            first_vertex: 0,
+        },
+        Operation::EndRenderPass,
+    ];
+    Case {
+        resources,
+        operations,
+    }
 }
 
-pub fn generic_nv12_case()->Case {
-    let conversion=YcbcrConversion {matrix:YcbcrMatrix::Bt709,range:YcbcrRange::Limited,chroma_x:ChromaLocation::Midpoint,chroma_y:ChromaLocation::Midpoint};
-    let mut c=fixed_nv12_case(conversion);
-    let mut vertex=shader("generic_nv12_vs",Stage::Vertex,VS);let mut fragment=shader("generic_nv12_fs",Stage::Fragment,FS);
-    Arc::make_mut(&mut vertex.artifact).entry="vs".into();Arc::make_mut(&mut fragment.artifact).entry="fs".into();
-    let table=ResourceTable::new();let module=table.define_shader_module(ShaderModuleDesc::wgsl(include_str!("../native-fixtures/generic_nv12.wgsl").into()).unwrap()).unwrap();
-    let layout=PipelineLayoutDesc::new(vec![BindGroupLayoutDesc::new(vec![
-        BindGroupLayoutEntry::new(0,ShaderStages::FRAGMENT,BindingType::SampledTexture),BindGroupLayoutEntry::new(1,ShaderStages::FRAGMENT,BindingType::Sampler)]).unwrap()]).unwrap();
-    let descriptor=ProgrammableRenderPipelineDesc::new(ShaderEntryPoint::new(module,ShaderStage::Vertex,"vs".into()).unwrap(),
-        ShaderEntryPoint::new(module,ShaderStage::Fragment,"fs".into()).unwrap(),layout,TextureFormat::Bgra8Unorm,None,PrimitiveTopology::TriangleList,
-        BlendState::REPLACE,RasterState::new(CullMode::None,FrontFace::CounterClockwise)).unwrap();
-    let pipeline=Arc::new(NativeRenderPipeline {descriptor,vertex,fragment});
-    c.resources.retain(|r|r.id!=VS&&r.id!=FS&&r.id!=VERTICES);
-    c.resources.push(shader_resource(&pipeline.vertex));c.resources.push(shader_resource(&pipeline.fragment));
-    c.operations=vec![Operation::BeginRenderPass(RenderPass {target:TARGET,area:PixelRect::new(0,0,16,16).unwrap(),load:LoadOp::Load,store:StoreOp::Store,depth:None}),
-        Operation::SetProgrammablePipeline(pipeline),Operation::SetBindGroup {index:0,bindings:vec![
-            NativeBinding {binding:0,resource:NativeBindingResource::Nv12Texture(SOURCE)},NativeBinding {binding:1,resource:NativeBindingResource::Sampler(sampler())}]},
-        Operation::Draw {vertex_count:3,first_vertex:0},Operation::EndRenderPass];c
+pub fn generic_nv12_case() -> Case {
+    let conversion = YcbcrConversion {
+        matrix: YcbcrMatrix::Bt709,
+        range: YcbcrRange::Limited,
+        chroma_x: ChromaLocation::Midpoint,
+        chroma_y: ChromaLocation::Midpoint,
+    };
+    let mut c = fixed_nv12_case(conversion);
+    let mut vertex = shader("generic_nv12_vs", Stage::Vertex, VS);
+    let mut fragment = shader("generic_nv12_fs", Stage::Fragment, FS);
+    Arc::make_mut(&mut vertex.artifact).entry = "vs".into();
+    Arc::make_mut(&mut fragment.artifact).entry = "fs".into();
+    let table = ResourceTable::new();
+    let module = table
+        .define_shader_module(
+            ShaderModuleDesc::wgsl(include_str!("../native-fixtures/generic_nv12.wgsl").into())
+                .unwrap(),
+        )
+        .unwrap();
+    let layout = PipelineLayoutDesc::new(vec![
+        BindGroupLayoutDesc::new(vec![
+            BindGroupLayoutEntry::new(0, ShaderStages::FRAGMENT, BindingType::SampledTexture),
+            BindGroupLayoutEntry::new(1, ShaderStages::FRAGMENT, BindingType::Sampler),
+        ])
+        .unwrap(),
+    ])
+    .unwrap();
+    let descriptor = ProgrammableRenderPipelineDesc::new(
+        ShaderEntryPoint::new(module, ShaderStage::Vertex, "vs".into()).unwrap(),
+        ShaderEntryPoint::new(module, ShaderStage::Fragment, "fs".into()).unwrap(),
+        layout,
+        TextureFormat::Bgra8Unorm,
+        None,
+        PrimitiveTopology::TriangleList,
+        BlendState::REPLACE,
+        RasterState::new(CullMode::None, FrontFace::CounterClockwise),
+    )
+    .unwrap();
+    let pipeline = Arc::new(NativeRenderPipeline {
+        descriptor,
+        vertex,
+        fragment,
+    });
+    c.resources
+        .retain(|r| r.id != VS && r.id != FS && r.id != VERTICES);
+    c.resources.push(shader_resource(&pipeline.vertex));
+    c.resources.push(shader_resource(&pipeline.fragment));
+    c.operations = vec![
+        Operation::BeginRenderPass(RenderPass {
+            target: TARGET,
+            area: PixelRect::new(0, 0, 16, 16).unwrap(),
+            load: LoadOp::Load,
+            store: StoreOp::Store,
+            depth: None,
+        }),
+        Operation::SetProgrammablePipeline(pipeline),
+        Operation::SetBindGroup {
+            index: 0,
+            bindings: vec![
+                NativeBinding {
+                    binding: 0,
+                    resource: NativeBindingResource::Nv12Texture(SOURCE),
+                },
+                NativeBinding {
+                    binding: 1,
+                    resource: NativeBindingResource::Sampler(sampler()),
+                },
+            ],
+        },
+        Operation::Draw {
+            vertex_count: 3,
+            first_vertex: 0,
+        },
+        Operation::EndRenderPass,
+    ];
+    c
 }

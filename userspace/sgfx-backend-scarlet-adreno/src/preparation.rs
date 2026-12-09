@@ -120,8 +120,11 @@ impl<'data> RenderReplayState<'data> {
         #[cfg(feature = "programmable")]
         {
             if let Some(pipeline) = &self.programmable {
-                operations.push(if self.fixed_native {codegen::Operation::SetFixedNativePipeline(alloc::sync::Arc::clone(pipeline))}
-                    else {codegen::Operation::SetProgrammablePipeline(alloc::sync::Arc::clone(pipeline))});
+                operations.push(if self.fixed_native {
+                    codegen::Operation::SetFixedNativePipeline(alloc::sync::Arc::clone(pipeline))
+                } else {
+                    codegen::Operation::SetProgrammablePipeline(alloc::sync::Arc::clone(pipeline))
+                });
             }
             for (index, bindings) in self.bind_groups.iter().enumerate() {
                 if let Some(bindings) = bindings {
@@ -239,8 +242,10 @@ pub(crate) fn split_submission_operations<'data>(
                 replay = RenderReplayState::default();
             }
             #[cfg(feature = "programmable")]
-            codegen::Operation::SetProgrammablePipeline(pipeline) | codegen::Operation::SetFixedNativePipeline(pipeline) => {
-                replay.fixed_native=matches!(operation,codegen::Operation::SetFixedNativePipeline(_));
+            codegen::Operation::SetProgrammablePipeline(pipeline)
+            | codegen::Operation::SetFixedNativePipeline(pipeline) => {
+                replay.fixed_native =
+                    matches!(operation, codegen::Operation::SetFixedNativePipeline(_));
                 replay.programmable = Some(alloc::sync::Arc::clone(pipeline));
                 replay.pipeline = None;
                 current.push(operation.clone());
@@ -708,7 +713,10 @@ pub(crate) struct AsyncOperationBatch<'data> {
 
 impl<'data> AsyncOperationBatch<'data> {
     pub(crate) fn single(operations: Vec<codegen::Operation<'data>>) -> Self {
-        Self { operations, fallback: Vec::new() }
+        Self {
+            operations,
+            fallback: Vec::new(),
+        }
     }
 }
 
@@ -726,15 +734,26 @@ pub(crate) fn coalesce_async_operations<'data>(
         mut group: Vec<Vec<codegen::Operation<'data>>>,
         count: usize,
     ) -> Result<(), IrSubmitError> {
-        if group.is_empty() { return Ok(()); }
-        batches.try_reserve(1).map_err(|_| IrSubmitError::OutOfMemory)?;
+        if group.is_empty() {
+            return Ok(());
+        }
+        batches
+            .try_reserve(1)
+            .map_err(|_| IrSubmitError::OutOfMemory)?;
         if group.len() == 1 {
             batches.push(AsyncOperationBatch::single(group.pop().unwrap()));
         } else {
             let mut operations = Vec::new();
-            operations.try_reserve_exact(count).map_err(|_| IrSubmitError::OutOfMemory)?;
-            for chunk in &group { operations.extend(chunk.iter().cloned()); }
-            batches.push(AsyncOperationBatch { operations, fallback: group });
+            operations
+                .try_reserve_exact(count)
+                .map_err(|_| IrSubmitError::OutOfMemory)?;
+            for chunk in &group {
+                operations.extend(chunk.iter().cloned());
+            }
+            batches.push(AsyncOperationBatch {
+                operations,
+                fallback: group,
+            });
         }
         Ok(())
     }
@@ -745,17 +764,23 @@ pub(crate) fn coalesce_async_operations<'data>(
     let mut upload_bytes = 0usize;
     for chunk in chunks {
         let chunk_draws = chunk.iter().filter(|operation| is_draw(operation)).count();
-        let cpu_write = chunk.iter().any(|operation| matches!(operation,
+        let cpu_write = chunk.iter().any(|operation| {
+            matches!(operation,
             codegen::Operation::WriteBuffer { offset, data, .. }
-                if offset % 4 != 0 || data.len() % 4 != 0));
+                if offset % 4 != 0 || data.len() % 4 != 0)
+        });
         let bytes = chunk.iter().try_fold(0usize, |bytes, operation| {
             let size = match operation {
-                codegen::Operation::WriteBuffer { data, .. } | codegen::Operation::WriteTexture { data, .. } => data.len(),
+                codegen::Operation::WriteBuffer { data, .. }
+                | codegen::Operation::WriteTexture { data, .. } => data.len(),
                 _ => 0,
             };
-            bytes.checked_add(size).ok_or(IrSubmitError::SubmissionTooLarge)
+            bytes
+                .checked_add(size)
+                .ok_or(IrSubmitError::SubmissionTooLarge)
         })?;
-        if cpu_write || group.len() == MAX_ADJACENT_CHUNKS
+        if cpu_write
+            || group.len() == MAX_ADJACENT_CHUNKS
             || count.saturating_add(chunk.len()) > MAX_BATCH_OPERATIONS
             || draws.saturating_add(chunk_draws) > MAX_TEXTURED_DRAWS_PER_SUBMIT
             || upload_bytes.saturating_add(bytes) > UPLOAD_ARENA_BYTES as usize
@@ -766,13 +791,23 @@ pub(crate) fn coalesce_async_operations<'data>(
             upload_bytes = 0;
         }
         if cpu_write {
-            batches.try_reserve(1).map_err(|_| IrSubmitError::OutOfMemory)?;
+            batches
+                .try_reserve(1)
+                .map_err(|_| IrSubmitError::OutOfMemory)?;
             batches.push(AsyncOperationBatch::single(chunk));
         } else {
-            count = count.checked_add(chunk.len()).ok_or(IrSubmitError::SubmissionTooLarge)?;
-            draws = draws.checked_add(chunk_draws).ok_or(IrSubmitError::SubmissionTooLarge)?;
-            upload_bytes = upload_bytes.checked_add(bytes).ok_or(IrSubmitError::SubmissionTooLarge)?;
-            group.try_reserve(1).map_err(|_| IrSubmitError::OutOfMemory)?;
+            count = count
+                .checked_add(chunk.len())
+                .ok_or(IrSubmitError::SubmissionTooLarge)?;
+            draws = draws
+                .checked_add(chunk_draws)
+                .ok_or(IrSubmitError::SubmissionTooLarge)?;
+            upload_bytes = upload_bytes
+                .checked_add(bytes)
+                .ok_or(IrSubmitError::SubmissionTooLarge)?;
+            group
+                .try_reserve(1)
+                .map_err(|_| IrSubmitError::OutOfMemory)?;
             group.push(chunk);
         }
     }
@@ -1169,15 +1204,35 @@ mod tests {
     fn adjacent_batch_preserves_interleaved_upload_copy_barrier_and_original_fallback() {
         let a = ObjectId::new(10);
         let b = ObjectId::new(11);
-        let data = [1u8;16];
-        let later = [2u8;16];
+        let data = [1u8; 16];
+        let later = [2u8; 16];
         let source = vec![
-            Operation::WriteBuffer { destination:a, offset:0, data:&data },
+            Operation::WriteBuffer {
+                destination: a,
+                offset: 0,
+                data: &data,
+            },
             Operation::ResourceBarrier,
-            Operation::CopyBufferToBuffer { source:a, source_offset:0, destination:b, destination_offset:0, size:16 },
+            Operation::CopyBufferToBuffer {
+                source: a,
+                source_offset: 0,
+                destination: b,
+                destination_offset: 0,
+                size: 16,
+            },
             Operation::ResourceBarrier,
-            Operation::WriteBuffer { destination:a, offset:0, data:&later },
-            Operation::CopyBufferToBuffer { source:a, source_offset:0, destination:b, destination_offset:16, size:16 },
+            Operation::WriteBuffer {
+                destination: a,
+                offset: 0,
+                data: &later,
+            },
+            Operation::CopyBufferToBuffer {
+                source: a,
+                source_offset: 0,
+                destination: b,
+                destination_offset: 16,
+                size: 16,
+            },
         ];
         let original = split_async_operations(&source).unwrap();
         assert_eq!(original.len(), 6);
@@ -1187,52 +1242,139 @@ mod tests {
         assert_eq!(batches[0].fallback, original);
         // The real compiler retains BOTH distinct writes to the same buffer.
         // The read/copy between them must see the first bytes, not the last.
-        let mut resources = [buffer(a,64),buffer(b,64)];
-        for r in &mut resources {r.kind=ResourceKind::Buffer{usage:BufferUsage::COPY_SRC|BufferUsage::COPY_DST};}
+        let mut resources = [buffer(a, 64), buffer(b, 64)];
+        for r in &mut resources {
+            r.kind = ResourceKind::Buffer {
+                usage: BufferUsage::COPY_SRC | BufferUsage::COPY_DST,
+            };
+        }
         let merged = prepare(&resources, &batches[0].operations);
-        let uploads:Vec<_>=merged.compiled.generated_objects.iter()
-            .filter(|object| object.kind==GeneratedObjectKind::Upload).map(|object| object.bytes.as_slice()).collect();
-        assert_eq!(uploads,[data.as_slice(),later.as_slice()]);
-        let external=bindings(&resources);
-        let mut scratch=ChunkBindings::new(&external);
-        let payload=wire::encode(&merged.compiled,scratch.for_chunk(&merged,100).unwrap()).unwrap();
-        let decoded=adreno_a6xx_submit_wire::decode(&payload).unwrap();
-        assert_eq!(decoded.pm4_len(),merged.compiled.words.len());
+        let uploads: Vec<_> = merged
+            .compiled
+            .generated_objects
+            .iter()
+            .filter(|object| object.kind == GeneratedObjectKind::Upload)
+            .map(|object| object.bytes.as_slice())
+            .collect();
+        assert_eq!(uploads, [data.as_slice(), later.as_slice()]);
+        let external = bindings(&resources);
+        let mut scratch = ChunkBindings::new(&external);
+        let payload =
+            wire::encode(&merged.compiled, scratch.for_chunk(&merged, 100).unwrap()).unwrap();
+        let decoded = adreno_a6xx_submit_wire::decode(&payload).unwrap();
+        assert_eq!(decoded.pm4_len(), merged.compiled.words.len());
         // A real negotiated wire ceiling can fit every original boundary but
         // reject the candidate. The stored fallback remains exactly reusable.
-        let limit=batches[0].fallback.iter().map(|ops| {
-            let chunk=prepare(&resources,ops);
-            adreno_a6xx_submit_wire::encoded_len_for_counts(chunk.compiled.words.len(),chunk.compiled.accesses.len(),chunk.compiled.fixups.len()).unwrap()
-        }).max().unwrap();
-        assert!(prepare_chunk(capabilities(),&resources,&[],&batches[0].operations,&bindings(&resources),0,limit).is_err());
+        let limit = batches[0]
+            .fallback
+            .iter()
+            .map(|ops| {
+                let chunk = prepare(&resources, ops);
+                adreno_a6xx_submit_wire::encoded_len_for_counts(
+                    chunk.compiled.words.len(),
+                    chunk.compiled.accesses.len(),
+                    chunk.compiled.fixups.len(),
+                )
+                .unwrap()
+            })
+            .max()
+            .unwrap();
+        assert!(
+            prepare_chunk(
+                capabilities(),
+                &resources,
+                &[],
+                &batches[0].operations,
+                &bindings(&resources),
+                0,
+                limit
+            )
+            .is_err()
+        );
         for ops in &batches[0].fallback {
-            assert!(prepare_chunk(capabilities(),&resources,&[],ops,&bindings(&resources),0,limit).is_ok());
+            assert!(
+                prepare_chunk(
+                    capabilities(),
+                    &resources,
+                    &[],
+                    ops,
+                    &bindings(&resources),
+                    0,
+                    limit
+                )
+                .is_ok()
+            );
         }
     }
 
     #[test]
     fn adjacent_batches_keep_byte_writes_cpu_boundaries_and_hard_limits() {
-        let a=ObjectId::new(10);let data=[7u8;16];
-        let upload=Operation::WriteBuffer{destination:a,offset:0,data:&data};
-        let byte=Operation::WriteBuffer{destination:a,offset:1,data:&data[..3]};
-        let ops=vec![upload.clone(),Operation::ResourceBarrier,byte.clone(),Operation::ResourceBarrier,upload.clone()];
-        let batches=coalesce_async_operations(split_async_operations(&ops).unwrap()).unwrap();
-        assert_eq!(batches.len(),3);
-        assert_eq!(batches[1].operations,[byte]);
+        let a = ObjectId::new(10);
+        let data = [7u8; 16];
+        let upload = Operation::WriteBuffer {
+            destination: a,
+            offset: 0,
+            data: &data,
+        };
+        let byte = Operation::WriteBuffer {
+            destination: a,
+            offset: 1,
+            data: &data[..3],
+        };
+        let ops = vec![
+            upload.clone(),
+            Operation::ResourceBarrier,
+            byte.clone(),
+            Operation::ResourceBarrier,
+            upload.clone(),
+        ];
+        let batches = coalesce_async_operations(split_async_operations(&ops).unwrap()).unwrap();
+        assert_eq!(batches.len(), 3);
+        assert_eq!(batches[1].operations, [byte]);
         assert!(batches[1].fallback.is_empty());
-        assert_eq!(batches.iter().flat_map(|b|b.operations.iter().cloned()).collect::<Vec<_>>(),ops);
-        let original=vec![vec![Operation::ResourceBarrier];MAX_ADJACENT_CHUNKS+1];
-        let limited=coalesce_async_operations(original).unwrap();
-        assert_eq!(limited.len(),2);assert_eq!(limited[0].fallback.len(),MAX_ADJACENT_CHUNKS);
+        assert_eq!(
+            batches
+                .iter()
+                .flat_map(|b| b.operations.iter().cloned())
+                .collect::<Vec<_>>(),
+            ops
+        );
+        let original = vec![vec![Operation::ResourceBarrier]; MAX_ADJACENT_CHUNKS + 1];
+        let limited = coalesce_async_operations(original).unwrap();
+        assert_eq!(limited.len(), 2);
+        assert_eq!(limited[0].fallback.len(), MAX_ADJACENT_CHUNKS);
         assert!(limited[1].fallback.is_empty());
-        let large=vec![vec![Operation::ResourceBarrier;MAX_BATCH_OPERATIONS],vec![Operation::ResourceBarrier]];
-        assert_eq!(coalesce_async_operations(large).unwrap().len(),2);
-        let draws=vec![vec![Operation::Draw{vertex_count:3,first_vertex:0};MAX_TEXTURED_DRAWS_PER_SUBMIT],vec![Operation::Draw{vertex_count:3,first_vertex:0}]];
-        assert_eq!(coalesce_async_operations(draws).unwrap().len(),2);
-        let bytes=vec![0;UPLOAD_CHUNK_BYTES];
-        let uploads=(0..33).map(|i| vec![Operation::WriteBuffer{destination:a,offset:(i*UPLOAD_CHUNK_BYTES) as u64,data:&bytes}]).collect();
-        let limited=coalesce_async_operations(uploads).unwrap();
-        assert_eq!(limited.len(),2);
+        let large = vec![
+            vec![Operation::ResourceBarrier; MAX_BATCH_OPERATIONS],
+            vec![Operation::ResourceBarrier],
+        ];
+        assert_eq!(coalesce_async_operations(large).unwrap().len(), 2);
+        let draws = vec![
+            vec![
+                Operation::Draw {
+                    vertex_count: 3,
+                    first_vertex: 0
+                };
+                MAX_TEXTURED_DRAWS_PER_SUBMIT
+            ],
+            vec![Operation::Draw {
+                vertex_count: 3,
+                first_vertex: 0,
+            }],
+        ];
+        assert_eq!(coalesce_async_operations(draws).unwrap().len(), 2);
+        let bytes = vec![0; UPLOAD_CHUNK_BYTES];
+        let uploads = (0..33)
+            .map(|i| {
+                vec![Operation::WriteBuffer {
+                    destination: a,
+                    offset: (i * UPLOAD_CHUNK_BYTES) as u64,
+                    data: &bytes,
+                }]
+            })
+            .collect();
+        let limited = coalesce_async_operations(uploads).unwrap();
+        assert_eq!(limited.len(), 2);
         assert!(coalesce_async_operations(Vec::new()).unwrap().is_empty());
     }
 
@@ -1691,18 +1833,41 @@ mod tests {
     }
 }
 
-#[cfg(all(test,feature="programmable"))]
+#[cfg(all(test, feature = "programmable"))]
 mod fixed_native_tests {
     #[test]
     fn split_fixed_native_draws_replay_typed_pipeline_and_ordinary_uniform_texture_state() {
         use sgfx_codegen_adreno_a6xx::Operation as O;
-        let mut case=crate::fixed_test_fixtures::fixed_native_case(false);
-        let last=case.operations.len()-1;
-        case.operations.insert(last,O::SetUniforms(crate::ir::DrawUniforms::new(crate::ir::Transform::identity(),crate::ir::Color::rgba(0.5,0.25,0.75,0.5).unwrap())));
-        case.operations.insert(last+1,O::Draw {vertex_count:4,first_vertex:0});
-        let chunks=super::split_submission_operations(&case.operations,1).unwrap();
-        assert_eq!(chunks.len(),2);
-        assert!(chunks[1].iter().any(|op|matches!(op,O::SetFixedNativePipeline(_))));
-        for operations in chunks {crate::fixed_test_fixtures::Case {resources:case.resources.clone(),operations}.compile().unwrap();}
+        let mut case = crate::fixed_test_fixtures::fixed_native_case(false);
+        let last = case.operations.len() - 1;
+        case.operations.insert(
+            last,
+            O::SetUniforms(crate::ir::DrawUniforms::new(
+                crate::ir::Transform::identity(),
+                crate::ir::Color::rgba(0.5, 0.25, 0.75, 0.5).unwrap(),
+            )),
+        );
+        case.operations.insert(
+            last + 1,
+            O::Draw {
+                vertex_count: 4,
+                first_vertex: 0,
+            },
+        );
+        let chunks = super::split_submission_operations(&case.operations, 1).unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert!(
+            chunks[1]
+                .iter()
+                .any(|op| matches!(op, O::SetFixedNativePipeline(_)))
+        );
+        for operations in chunks {
+            crate::fixed_test_fixtures::Case {
+                resources: case.resources.clone(),
+                operations,
+            }
+            .compile()
+            .unwrap();
+        }
     }
 }
