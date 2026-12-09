@@ -129,7 +129,7 @@ let
   adrenoPlugin = crate "sgfx-backend-scarlet-adreno-plugin" {
     name = "sgfx-backend-scarlet-adreno-plugin-${arch}";
     package = "sgfx-backend-scarlet-adreno-plugin";
-    cargoHash = "sha256-LsHKbPLvhKyDYluyuRUAdKz8upb9KucsvOpNRPa/+S4=";
+    cargoHash = "sha256-SGys4i+fvf1FnWy5aOU03c6fldn6lQTTGqO/3bJTMak=";
     features = [ "programmable" ];
     libraries = [ "sgfx_scarlet_adreno" ];
   };
@@ -137,7 +137,7 @@ let
   adrenoCheck = crate "sgfx-adreno-check" {
     name = "sgfx-adreno-check-${arch}";
     package = "sgfx-adreno-check";
-    cargoHash = "sha256-vGpAaGKPiKhJUDXjHSSTmsVv/iXbTEJOsrd6JVJAhEg=";
+    cargoHash = "sha256-cWNbXGKJAp2Dn7PPgPX518LjsiqilCtt7lktf6OucNE=";
     bins = [ "sgfx-adreno-check" ];
   };
 

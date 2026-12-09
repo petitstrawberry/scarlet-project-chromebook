@@ -138,7 +138,7 @@ input; no sibling Scarlet checkout is required. Every board driver names that
 Scarlet revision, as does `projects/aarch64-coachz-limine/scarlet.toml`, and
 the project-owned Adreno driver is built from this checkout so its userspace
 and kernel dependencies stay aligned. This tracks Scarlet
-`10e2f6126314bbebe562e3ba552210935dc1e6ba`.
+`776a60176c6d16e31b62858ae24f54eec24b2e74`.
 Android is excluded from `experimental` and remains an explicit opt-in bundle.
 The SDK and Rust toolchain are pinned in `flake.lock`. The Adreno backend builds against SGFX
 `61e5ddd0f0e31309d2468ace3c4afe67d949fa72`; the bundled SGFX runtime is the later
