@@ -35,17 +35,17 @@ let
   arch = "aarch64";
   triple = "aarch64-unknown-scarlet";
 
-  # The BSP names the kernel by the Scarlet revision its manifests were
-  # written for. Bind that revision to the Scarlet input, as the Cargo
-  # configuration below patches the drivers' Git dependencies on it, so the
-  # kernel comes from the same Scarlet as the bundles.
+  # The BSP and the drivers name the Scarlet revision of the kernel; it must
+  # be the Scarlet input, which also supplies the bundles, so the kernel and
+  # the userspace come from one Scarlet.
   scarletGit = "https://github.com/petitstrawberry/Scarlet";
-  kernelRev = (lib.importTOML (root + "${projectDir}/scarlet.toml")).bsp.kernel.source.rev;
   scarletBinding = {
-    "git:${scarletGit}#rev:${kernelRev}" = scarlet.outPath;
+    "git:${scarletGit}#rev:${scarlet.rev}" = scarlet.outPath;
   };
-
+  kernelRev = (lib.importTOML (root + "${projectDir}/scarlet.toml")).bsp.kernel.source.rev or null;
   kernel =
+    assert lib.assertMsg (kernelRev == scarlet.rev)
+      "${projectDir}/scarlet.toml pins the kernel at ${toString kernelRev}, but the scarlet input is ${scarlet.rev}";
     let
       # Without the project's run tools and image layers, which the kernel
       # does not read.

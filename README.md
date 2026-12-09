@@ -70,12 +70,12 @@ The SD variant loads Limine, the kernel, and initramfs from the card's EFI
 partition and mounts `/dev/mmcblk1p2` as its ext2 root filesystem:
 
 ```sh
-nix develop --accept-flake-config -c ./scripts/build-coachz-limine-image.sh --sd
+nix build .#scarlet-image-coachz-sd
 ```
 
-The result is
-`projects/aarch64-coachz-limine/.scarlet/images/scarlet-aarch64-coachz-sd.img`.
-Its first partition is an EFI system partition and its second partition
+The result is `result/.scarlet/images/scarlet-aarch64-coachz-sd.img`; add the
+handoff DTB to a writable copy as for the
+[USB image](#build-the-scarlet-usb-image). Its first partition is an EFI system partition and its second partition
 contains the full rootfs bundle. Insert the card before boot. U-Boot's existing
 EFI bootflow scans MMC devices; the kernel and initramfs use `boot():` paths
 so they are read from the same card that supplied Limine.
@@ -130,17 +130,15 @@ nix develop --accept-flake-config
 ```
 
 The development shell provides the pinned Scarlet Rust toolchain,
-`cargo-scarlet`, the Limine image plugin, AArch64 build tools, PyUSB/libusb,
+`cargo-scarlet` (for kernel-only debug builds), the Limine image plugin, AArch64 build tools, PyUSB/libusb,
 device-tree tools, `mtools`, and serial-console utilities.
 
-The CoachZ kernel and userspace bundles are selected from published Git
-revisions by cargo-scarlet. Every board driver uses the same pinned kernel
-package; no sibling Scarlet checkout is required. The project-owned Adreno
-driver bundle is built from this checkout so its userspace and kernel
-dependencies stay aligned. The kernel, standard bundles, and driver dependencies
-use the Scarlet revision recorded in `projects/aarch64-coachz-limine/scarlet.toml`
-and `scarlet.lock`. This tracks Scarlet `10e2f6126314bbebe562e3ba552210935dc1e6ba`
-(`dev` with the artifact bindings the Nix build below uses);
+The CoachZ kernel and the standard bundles come from the `scarlet` flake
+input; no sibling Scarlet checkout is required. Every board driver names that
+Scarlet revision, as does `projects/aarch64-coachz-limine/scarlet.toml`, and
+the project-owned Adreno driver is built from this checkout so its userspace
+and kernel dependencies stay aligned. This tracks Scarlet
+`10e2f6126314bbebe562e3ba552210935dc1e6ba`.
 Android is excluded from `experimental` and remains an explicit opt-in bundle.
 The SDK and Rust toolchain are pinned in `flake.lock`. The Adreno backend builds against SGFX
 `61e5ddd0f0e31309d2468ace3c4afe67d949fa72`; the bundled SGFX runtime is the later
@@ -256,58 +254,50 @@ before writing RW_LEGACY.
 
 ## Build the Scarlet USB image
 
-From the Nix development shell:
+The images are derivations of this flake:
 
 ```sh
-cargo scarlet image --project projects/aarch64-coachz-limine --release
+nix build .#scarlet-image-coachz     # USB GPT disk (boot and root)
+nix build .#scarlet-image-coachz-sd  # the same for SD boot
+nix build .#scarlet-boot-coachz      # the ESP alone
+nix build .#scarlet-rootfs-coachz    # the root filesystem alone
+nix build .#scarlet-kernel-coachz
 ```
 
-The kernel, standard bundles and board drivers use Scarlet
-`10e2f6126314bbebe562e3ba552210935dc1e6ba`.
-The standard bundles provide their pinned
-SGFX, native Vulkan and ScarletUI dependencies; the project's SGFX dependency
-(`61e5ddd0f0e31309d2468ace3c4afe67d949fa72`) has the same backend ABI as the
-bundle's `9a678fe961c3f97f41f3bfed0d17b1ef4e262166`.
-Native clients use the published
-SGFX backend discovery path. The project-owned Adreno driver is installed at
-`/lib/sgfx/libsgfx_scarlet_adreno.so`; `sgfx-probe` reports the selected backend
-and linkage. The `sgfx-native` bundle generates the native userspace Cargo
-configuration before applications are built.
+The kernel is scarlet-sdk's `lib.mkKernel` over this BSP and its driver
+modules. The images are `lib.mkImages` over
+[`images.nix`](projects/aarch64-coachz-limine/images.nix), which layers
+Scarlet's bundles with this repository's (`bundles/*/bundle.nix`) and files.
+The `scarlet` flake input supplies both the kernel source and those bundles
+(its `bundles` output), so the kernel and the userspace come from one Scarlet.
+The BSP and the drivers name that Scarlet revision; it must be the revision of
+the `scarlet` input, and the drivers' Git dependencies on it are patched to
+that input.
 
-Userspace is built by the standard Scarlet bundles with their published Git
-revisions and checked-in Cargo locks. The project does not inject local source
-patches or run a separate userspace rebuild hook. The Adreno shared driver is
-built and installed by this repository's `bundles/sgfx-adreno` bundle, using
-standard `cargo` (`lib`) and `copy` layers. The SDK records the driver selector
-and artifact hash in `scarlet.lock`.
+The standard bundles provide their pinned SGFX, native Vulkan and ScarletUI
+dependencies; the project's SGFX dependency
+(`61e5ddd0f0e31309d2468ace3c4afe67d949fa72`) has the same backend ABI as the
+bundle's `9a678fe961c3f97f41f3bfed0d17b1ef4e262166`. Native clients use the
+published SGFX backend discovery path. The project-owned Adreno driver is
+installed at `/lib/sgfx/libsgfx_scarlet_adreno.so` by
+[`bundles/sgfx-adreno`](bundles/sgfx-adreno/README.md); `sgfx-probe` reports
+the selected backend and linkage.
 
 Board firmware binaries are stored in `projects/aarch64-coachz-limine/firmware/`.
 Settings and other filesystem additions use the separate
 [file layers](projects/aarch64-coachz-limine/layers/README.md): `layers/common/`
-and `layers/rootfs/` are tracked, while `layers/private/common/` and
-`layers/private/rootfs/` are ignored by Git and applied last in local builds.
+and `layers/rootfs/` are tracked. `layers/private/common/` and
+`layers/private/rootfs/` are ignored by Git and so not part of a flake build;
+the tracked directories keep their place in the images. Nix fetches the Wi-Fi
+firmware itself from the hashes in `wifi-firmware.json`; `firmware/wifi/`
+stays local-only.
 
-The release images are written under:
-
-```text
-projects/aarch64-coachz-limine/.scarlet/images/
-```
-
-The image to deploy to a USB drive is:
-
-```text
-projects/aarch64-coachz-limine/.scarlet/images/scarlet-aarch64-coachz-full.img
-```
-
-`cargo scarlet image` owns image composition and cache reuse. The compatibility
-wrapper in `scripts/` only forwards to that command. External sources are
-fetched from pinned Git revisions without a sibling Scarlet checkout; the
-Adreno bundle is read from this checkout.
-
-It is a GPT disk image for a single USB drive with:
+The image to deploy to a USB drive is
+`result/.scarlet/images/scarlet-aarch64-coachz-full.img` of
+`scarlet-image-coachz`. It is a GPT disk image for a single USB drive with:
 
 - partition 1, `SCARLET_BOOT`: an EFI System Partition containing:
-  - `EFI/BOOT/BOOTAA64.EFI`
+  - `EFI/BOOT/BOOTAA64.EFI`, the patched CoachZ Limine (`coachz-limine`)
   - the Scarlet AArch64 kernel
   - the Scarlet initramfs built from the `base` and `cli-utils` bundles
   - the generated Limine configuration
@@ -325,50 +315,13 @@ attempts and rate-limiting diagnostics to once every 30 seconds. Once mounted,
 it continues through Scarlet's existing root transition. Without bare
 `rootwait`, Scarlet retains its single mount attempt and tmpfs fallback.
 
-The standalone ESP image remains available as an intermediate/debug artifact:
+The standalone ESP (`scarlet-boot-coachz`) is an intermediate/debug artifact,
+not the image to write to the whole USB drive.
 
-```text
-projects/aarch64-coachz-limine/.scarlet/images/esp-aarch64-coachz.img
-```
-
-It is not the image to write to the whole USB drive for normal deployment.
-
-The project post-image hook automatically replaces the stock Limine loader
-with the pinned CoachZ-compatible build, adds the CoachZ Scarlet OS handoff
-DTB to the EFI partition, and verifies the injected files. U-Boot continues to
-use its USB2-only CoachZ control DTB; the external OS DTB supplied to Scarlet
-enables USB3 after handoff. The same hook runs when invoking `cargo scarlet
-image` directly, but the wrapper above is the canonical build command.
-
-The combined GPT image, persistent root filesystem, and USB3 OS-DT handoff
-have not yet been validated on hardware.
-
-### Build with Nix
-
-The same images are also derivations of this flake. The kernel, the
-userspace artifacts, the ESP and the root filesystem build; the combined disk
-images have not been built this way yet, and no Nix-built image has been
-booted on hardware. The kernel is
-scarlet-sdk's `lib.mkKernel` over this BSP and its driver modules, and the
-images are `lib.mkImages` over `projects/aarch64-coachz-limine/images.nix`,
-which layers Scarlet's bundles with this repository's (`bundles/*/bundle.nix`)
-and files. The `scarlet` flake input supplies both the kernel source and those
-bundles (its `bundles` output), so the kernel and the userspace come from one
-Scarlet: the kernel revision `projects/aarch64-coachz-limine/scarlet.toml`
-names is bound to that input, and the drivers' Git dependencies on it are
-patched to it.
-
-```sh
-nix build .#scarlet-image-coachz     # USB GPT disk (boot and root)
-nix build .#scarlet-image-coachz-sd  # the same for SD boot
-nix build .#scarlet-boot-coachz      # the ESP alone
-nix build .#scarlet-rootfs-coachz    # the root filesystem alone
-nix build .#scarlet-kernel-coachz
-```
-
-The ESPs boot the patched CoachZ Limine (`coachz-limine`). The handoff DTB
-comes from the locally built U-Boot tree, which is not a derivation yet, so
-add it to a writable copy of the image with the post-image hook:
+U-Boot continues to use its USB2-only CoachZ control DTB; the external OS DTB
+supplied to Scarlet enables USB3 after handoff. That handoff DTB comes from
+the locally built U-Boot tree, which is not a derivation yet, so add it to a
+writable copy of the image:
 
 ```sh
 cp result/.scarlet/images/scarlet-aarch64-coachz-full.img coachz.img
@@ -378,17 +331,9 @@ SCARLET_COACHZ_LIMINE_EFI=$(nix build --no-link --print-out-paths .#coachz-limin
   projects/aarch64-coachz-limine/tools/inject-limine-efi.sh
 ```
 
-Untracked files are not part of a flake build: the `layers/private/` overlays
-and `firmware/wifi/` stay local-only. Nix fetches the Wi-Fi firmware itself
-from the hashes in `wifi-firmware.json`. Keep `images.nix` and the `bundle.nix`
-bundles in step with `scarlet.toml` and the legacy bundles while the
-cargo-scarlet build remains.
-
-For a debug kernel instead of the default release build:
-
-```sh
-cargo scarlet image --project projects/aarch64-coachz-limine
-```
+`coachz.img` is then the image to write. The combined GPT image, persistent
+root filesystem, and USB3 OS-DT handoff have not yet been validated on
+hardware, and no Nix-built image has been booted.
 
 ## Write the image to USB
 
@@ -396,12 +341,12 @@ The following operation destroys the contents of the selected drive. Verify
 the device name before writing.
 
 Using a graphical image writer such as balenaEtcher, select
-`scarlet-aarch64-coachz-full.img` and write it to the entire USB drive.
+`coachz.img` and write it to the entire USB drive.
 
 On Linux, the equivalent command is:
 
 ```sh
-image=projects/aarch64-coachz-limine/.scarlet/images/scarlet-aarch64-coachz-full.img
+image=coachz.img
 lsblk
 sudo dd if="$image" of=/dev/sdX bs=4M conv=fsync status=progress
 ```
@@ -409,7 +354,7 @@ sudo dd if="$image" of=/dev/sdX bs=4M conv=fsync status=progress
 On macOS:
 
 ```sh
-image=projects/aarch64-coachz-limine/.scarlet/images/scarlet-aarch64-coachz-full.img
+image=coachz.img
 diskutil list
 diskutil unmountDisk /dev/diskN
 sudo dd if="$image" of=/dev/rdiskN bs=4m
