@@ -1,12 +1,12 @@
 # Nix-built CoachZ images. The kernel is scarlet-sdk's lib.mkKernel over this
-# repository's BSP and driver modules; the images are lib.mkImage over the
-# artifact manifest projects/aarch64-coachz-limine/artifact-aarch64, which
-# composes Scarlet's artifact bundles from the pinned Scarlet flake input and
-# this repository's own artifacts built here.
+# repository's BSP and driver modules; the images are lib.mkImages over
+# projects/aarch64-coachz-limine/images.nix, which layers Scarlet's bundles
+# (the Scarlet flake input's `bundles` output) and this repository's bundles
+# and files.
 {
   pkgs,
-  # The Scarlet flake: its source is the kernel and the bundles, and its
-  # scarlet-artifacts-aarch64.bindings the userspace those bundles compose.
+  # The Scarlet flake: its source is the kernel, and its `bundles` output
+  # the Scarlet userspace the images install.
   scarlet,
   scarlet-sdk,
   # scarlet-rust-nix: the Rust toolchain and its Cargo builders.
@@ -35,14 +35,13 @@ let
   arch = "aarch64";
   triple = "aarch64-unknown-scarlet";
 
-  # Every Scarlet Git source in the manifests is this flake input, bound by
-  # revision, so the kernel and the userspace come from one Scarlet.
+  # The BSP and the drivers name the Scarlet revision of the kernel; it must
+  # be the Scarlet input, which also supplies the bundles, so the kernel and
+  # the userspace come from one Scarlet.
   scarletGit = "https://github.com/petitstrawberry/Scarlet";
   scarletBinding = {
     "git:${scarletGit}#rev:${scarlet.rev}" = scarlet.outPath;
   };
-
-  # The kernel and the bundles must come from the bound Scarlet.
   kernelRev = (lib.importTOML (root + "${projectDir}/scarlet.toml")).bsp.kernel.source.rev or null;
   kernel =
     assert lib.assertMsg (kernelRev == scarlet.rev)
@@ -58,7 +57,7 @@ let
               (root + "${projectDir}/tools")
               (root + "${projectDir}/layers")
               (root + "${projectDir}/firmware")
-              (root + "${projectDir}/artifact-aarch64")
+              (root + "${projectDir}/images.nix")
               (lib.fileset.maybeMissing (root + "${projectDir}/bsp/target"))
               (lib.fileset.maybeMissing (root + "${projectDir}/bsp/aarch64-unknown-none-elf"))
             ]
@@ -98,8 +97,7 @@ let
       bindings = scarletBinding;
     };
 
-  # This repository's userspace artifacts, the `input:chromebook/...`
-  # identities of its artifact bundles.
+  # This repository's userspace packages, which its bundles install.
   userspaceSrc = source [
     "/userspace"
     "/shared"
@@ -131,7 +129,7 @@ let
   adrenoPlugin = crate "sgfx-backend-scarlet-adreno-plugin" {
     name = "sgfx-backend-scarlet-adreno-plugin-${arch}";
     package = "sgfx-backend-scarlet-adreno-plugin";
-    cargoHash = "sha256-LsHKbPLvhKyDYluyuRUAdKz8upb9KucsvOpNRPa/+S4=";
+    cargoHash = "sha256-SGys4i+fvf1FnWy5aOU03c6fldn6lQTTGqO/3bJTMak=";
     features = [ "programmable" ];
     libraries = [ "sgfx_scarlet_adreno" ];
   };
@@ -139,7 +137,7 @@ let
   adrenoCheck = crate "sgfx-adreno-check" {
     name = "sgfx-adreno-check-${arch}";
     package = "sgfx-adreno-check";
-    cargoHash = "sha256-vGpAaGKPiKhJUDXjHSSTmsVv/iXbTEJOsrd6JVJAhEg=";
+    cargoHash = "sha256-cWNbXGKJAp2Dn7PPgPX518LjsiqilCtt7lktf6OucNE=";
     bins = [ "sgfx-adreno-check" ];
   };
 
@@ -184,107 +182,30 @@ let
       python3 ${scripts}/scripts/fetch-wifi-firmware.py --output inputs --install $out
     '';
 
-  bindings =
-    scarlet.packages.${system}.scarlet-artifacts-aarch64.bindings
-    // {
-      "input:chromebook/libsgfx_scarlet_adreno.so" = "${adrenoPlugin}/lib/libsgfx_scarlet_adreno.so";
-      "input:chromebook/sgfx-adreno-check" = "${adrenoCheck}/bin/sgfx-adreno-check";
-      "input:chromebook/wifi-firmware" = wifiFirmware;
-    };
-
-  # `input:` identities and archive URLs the selected images use, following
-  # bundles in this repository and in the bound Scarlet checkout, so that
-  # evaluation names any artifact without a build.
-  # The files the images read: the artifact manifest and the bundles and
-  # copy sources it names.
-  imagePaths = [
-    "${projectDir}/artifact-${arch}"
-    "${projectDir}/firmware/qcom"
-    "${projectDir}/layers"
-    "/bundles"
-    "/userspace/sgfx-backend-scarlet-adreno-plugin/scarlet-adreno.sgfx-driver"
-  ];
-  imageSource = source imagePaths;
-  # Whether a repository path is part of imageSource.
-  inImageSource =
-    path:
-    lib.any (
-      included:
-      let
-        prefix = toString (root + included);
-      in
-      toString path == prefix || lib.hasPrefix "${prefix}/" (toString path)
-    ) imagePaths;
-  manifest = root + "${projectDir}/artifact-${arch}/scarlet.toml";
-  imageInputs =
-    selected:
-    let
-      bundleFile =
-        file: layer:
-        if layer ? path then
-          dirOf file + "/${builtins.replaceStrings [ "{arch}" ] [ arch ] layer.path}"
-        else if layer.source.git or null == scarletGit && layer.source.rev or null == scarlet.rev then
-          "${scarlet}/${layer.subdir or ""}/${layer.bundle or "bundle.toml"}"
-        else
-          throw "${toString file}: bundle source ${builtins.toJSON layer.source} is not the Scarlet flake input";
-      inputsOf =
-        file: layers:
-        lib.concatMap (
-          layer:
-          if layer.kind == "copy" && lib.hasPrefix "input:" layer.source then
-            [ layer.source ]
-          else if
-            layer.kind == "copy"
-            && (
-              let
-                path = dirOf file + "/${layer.source}";
-              in
-              !builtins.pathExists path || (builtins.isPath path && !inImageSource path)
-            )
-          then
-            throw "${toString file}: copy source ${layer.source} is not in the image source"
-          else if layer.kind == "archive" && builtins.elem arch (layer.architectures or [ arch ]) then
-            [ (builtins.replaceStrings [ "{arch}" ] [ arch ] layer.url) ]
-          else if layer.kind == "bundle" then
-            let
-              path = bundleFile file layer;
-            in
-            inputsOf path (lib.importTOML path).layers or [ ]
-          else if builtins.elem layer.kind [ "cargo" "script" "app" ] then
-            throw "${toString file}: a ${layer.kind} layer has no artifact; use the artifact bundle"
-          else
-            [ ]
-        ) layers;
-      images = (lib.importTOML manifest).images;
-      closure =
-        names:
-        let
-          next = lib.unique (names ++ lib.concatMap (name: images.${name}.deps or [ ]) names);
-        in
-        if next == names then names else closure next;
-    in
-    lib.unique (lib.concatMap (name: inputsOf manifest images.${name}.layers or [ ]) (closure selected));
+  # What bundle.nix and images.nix files are written in: Scarlet's bundles
+  # (`s.scarlet.<name>`), this repository's bundles (`s.bundles.<name>`) and
+  # packages, and the directory of the file (`s.here`).
+  scope = {
+    scarlet = scarlet.bundles.${system}.${arch};
+    packages = { inherit adrenoPlugin adrenoCheck wifiFirmware; };
+    inherit root;
+    bundles = lib.genAttrs [ "sgfx-adreno" "wifi-firmware" ] (
+      name: import (root + "/bundles/${name}/bundle.nix") (scope // { here = root + "/bundles/${name}"; })
+    );
+  };
+  images = import (root + "${projectDir}/images.nix") (scope // { here = root + projectDir; });
 
   image =
     {
-      images,
+      select,
       name,
       withKernel ? true,
     }:
-    let
-      used = imageInputs images;
-      unbound = builtins.filter (identity: !(bindings ? ${identity})) used;
-    in
-    if unbound != [ ] then
-      throw "${name}: no artifact for ${lib.concatStringsSep ", " unbound}"
-    else
-      scarlet-sdk.lib.mkImage {
-        inherit pkgs sdk images name limineEfi;
-        target = "aarch64-unknown-none-elf";
-        bindings = lib.getAttrs used bindings // scarletBinding;
-        project = "${imageSource}${projectDir}/artifact-${arch}";
-        kernel = if withKernel then "${kernel}/kernel.elf" else null;
-      };
+    scarlet-sdk.lib.mkImages {
+      inherit pkgs sdk images select name limineEfi;
+      target = "aarch64-unknown-none-elf";
+      kernel = if withKernel then "${kernel}/kernel.elf" else null;
+    };
 in
 {
   scarlet-kernel-coachz = kernel;
@@ -297,24 +218,24 @@ in
   # part of it; projects/aarch64-coachz-limine/tools/inject-limine-efi.sh
   # adds that to a writable copy (SCARLET_COACHZ_DISK_IMAGE).
   scarlet-image-coachz = image {
-    images = [ "disk" ];
+    select = [ "disk" ];
     name = "scarlet-image-coachz";
   };
 
   # The same for removable SD boot.
   scarlet-image-coachz-sd = image {
-    images = [ "sd-disk" ];
+    select = [ "sd-disk" ];
     name = "scarlet-image-coachz-sd";
   };
 
   # The ESP alone, for replacing only the boot partition.
   scarlet-boot-coachz = image {
-    images = [ "boot" ];
+    select = [ "boot" ];
     name = "scarlet-boot-coachz";
   };
 
   scarlet-rootfs-coachz = image {
-    images = [ "rootfs" ];
+    select = [ "rootfs" ];
     name = "scarlet-rootfs-coachz";
     withKernel = false;
   };

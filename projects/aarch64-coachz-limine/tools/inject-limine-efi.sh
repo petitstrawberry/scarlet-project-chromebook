@@ -17,7 +17,7 @@ handoff_builder="$project_dir/tools/build-os-handoff-dtb.sh"
 esp_dtb_path='::/dtb/qcom/sc7180-google-coachz.dtb'
 
 if [[ -z "${SCARLET_COACHZ_LIMINE_EFI:-}" ]]; then
-  echo "SCARLET_COACHZ_LIMINE_EFI is unset; run cargo scarlet inside 'nix develop'." >&2
+  echo "SCARLET_COACHZ_LIMINE_EFI is unset; set it to the coachz-limine package's BOOTAA64.EFI (see README.md)." >&2
   exit 1
 fi
 if [[ ! -f "$SCARLET_COACHZ_LIMINE_EFI" ]]; then

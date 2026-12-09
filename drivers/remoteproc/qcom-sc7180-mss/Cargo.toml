@@ -6,7 +6,7 @@ license = "GPL-2.0-only"
 
 [target.'cfg(target_os = "none")'.dependencies]
 qcom-glink = { package = "scarlet-driver-qcom-glink", path = "../../rpmsg/qcom-glink" }
-scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "10e2f6126314bbebe562e3ba552210935dc1e6ba", default-features = false }
+scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "776a60176c6d16e31b62858ae24f54eec24b2e74", default-features = false }
 qcom-scm = { package = "scarlet-driver-qcom-scm", path = "../../firmware/qcom-scm" }
 qcom-smem = { package = "scarlet-driver-qcom-smem", path = "../../soc/qcom-smem" }
 qcom-smp2p = { package = "scarlet-driver-qcom-smp2p", path = "../../soc/qcom-smp2p" }

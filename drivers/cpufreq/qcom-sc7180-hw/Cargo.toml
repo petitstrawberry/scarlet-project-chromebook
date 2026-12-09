@@ -8,4 +8,4 @@ license = "GPL-2.0-only"
 path = "src/lib.rs"
 
 [dependencies]
-scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "10e2f6126314bbebe562e3ba552210935dc1e6ba", package = "scarlet", default-features = false }
+scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "776a60176c6d16e31b62858ae24f54eec24b2e74", package = "scarlet", default-features = false }

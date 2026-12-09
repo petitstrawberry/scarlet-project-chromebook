@@ -12,7 +12,7 @@ diagnostic-border-fill = []
 diagnostic-dsi-pattern = []
 
 [dependencies]
-scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "10e2f6126314bbebe562e3ba552210935dc1e6ba", package = "scarlet", default-features = false }
+scarlet = { git = "https://github.com/petitstrawberry/Scarlet", rev = "776a60176c6d16e31b62858ae24f54eec24b2e74", package = "scarlet", default-features = false }
 scarlet-driver-ti-sn65dsi86 = { path = "../bridge/ti-sn65dsi86" }
 scarlet-driver-cros-ec-spi = { path = "../../platform/chromeos/cros-ec-spi" }
 scarlet-driver-qcom-sc7180-dispcc = { path = "../../clk/qcom-sc7180-dispcc" }

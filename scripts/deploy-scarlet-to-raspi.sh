@@ -2,7 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-default_image="$repo_root/projects/aarch64-coachz-limine/.scarlet/images/scarlet-aarch64-coachz-full.img"
+# The writable, DTB-injected copy README.md makes of the Nix-built disk image.
+default_image="$repo_root/coachz.img"
 image_path="${1:-$default_image}"
 . "$(dirname -- "${BASH_SOURCE[0]}")/raspi-ssh.sh"
 # Keep the upload on the Pi's disk. /run is a small tmpfs intentionally used

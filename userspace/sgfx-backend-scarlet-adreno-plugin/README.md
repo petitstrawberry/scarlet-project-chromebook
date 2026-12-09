@@ -21,11 +21,10 @@ from the repository root. Besides ABI validation tests, the host integration
 test discovers the installed manifest, dynamically loads the real host cdylib,
 and calls its exported table. GPU rendering still requires CoachZ hardware.
 
-The public `bundles/sgfx-adreno/bundle.toml` uses a cargo-scarlet Cargo layer
-with `lib = "sgfx_scarlet_adreno"`, followed by a copy layer for the manifest.
-The SDK owns compilation, target selection, caching, installation and locking.
-Include this bundle after Scarlet's `sgfx-native` bundle. No project-specific
-build or install script is needed.
+`nix/packages.nix` builds the driver with its `programmable` feature, and
+[`bundles/sgfx-adreno`](../../bundles/sgfx-adreno/README.md) installs it with
+its manifest after Scarlet's `sgfx-native` bundle. No project-specific build
+or install script is needed.
 
 Submission and retirement do not emit periodic stdout traces. In particular,
 completion must not perform terminal or filesystem I/O while holding the GPU
