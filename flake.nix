@@ -12,7 +12,7 @@
     # The Scarlet revision the kernel and userspace come from; it must match
     # the revision projects/aarch64-coachz-limine pins. The SDK, toolchain
     # and package set are Scarlet's own, so its cached builds are reused.
-    scarlet.url = "github:petitstrawberry/Scarlet/10e2f6126314bbebe562e3ba552210935dc1e6ba";
+    scarlet.url = "github:petitstrawberry/Scarlet/b2cfc7195c0da25673d6c355b6fd6ed5026aa1f7";
     nixpkgs.follows = "scarlet/nixpkgs";
     scarlet-rust-toolchain.follows = "scarlet/scarlet-rust-toolchain";
     scarlet-sdk.follows = "scarlet/scarlet-sdk";

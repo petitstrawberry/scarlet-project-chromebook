@@ -350,13 +350,13 @@ userspace artifacts, the ESP and the root filesystem build; the combined disk
 images have not been built this way yet, and no Nix-built image has been
 booted on hardware. The kernel is
 scarlet-sdk's `lib.mkKernel` over this BSP and its driver modules, and the
-images are `lib.mkImage` over
-`projects/aarch64-coachz-limine/artifact-aarch64/scarlet.toml`, which composes
-Scarlet's artifact bundles with this repository's (`bundles/*/artifact-aarch64.toml`).
-The `scarlet` flake input supplies the Scarlet source and the userspace those
-bundles use (`scarlet-artifacts-aarch64.bindings`); its revision must be the
-one `projects/aarch64-coachz-limine/scarlet.toml` pins, so the kernel and the
-userspace come from one Scarlet.
+images are `lib.mkImages` over `projects/aarch64-coachz-limine/images.nix`,
+which layers Scarlet's bundles with this repository's (`bundles/*/bundle.nix`)
+and files. The `scarlet` flake input supplies both the kernel source and those
+bundles (its `bundles` output), so the kernel and the userspace come from one
+Scarlet: the kernel revision `projects/aarch64-coachz-limine/scarlet.toml`
+names is bound to that input, and the drivers' Git dependencies on it are
+patched to it.
 
 ```sh
 nix build .#scarlet-image-coachz     # USB GPT disk (boot and root)
@@ -380,7 +380,7 @@ SCARLET_COACHZ_LIMINE_EFI=$(nix build --no-link --print-out-paths .#coachz-limin
 
 Untracked files are not part of a flake build: the `layers/private/` overlays
 and `firmware/wifi/` stay local-only. Nix fetches the Wi-Fi firmware itself
-from the hashes in `wifi-firmware.json`. Keep the artifact manifest and
+from the hashes in `wifi-firmware.json`. Keep `images.nix` and the `bundle.nix`
 bundles in step with `scarlet.toml` and the legacy bundles while the
 cargo-scarlet build remains.
 
