@@ -217,7 +217,9 @@ devices are attached, or `--device VID:PID` for another compatible GSC.
 ## Build the CoachZ U-Boot payload
 
 The CoachZ U-Boot work is maintained separately so this repository does not
-vendor a complete U-Boot source tree. Prepare the ignored checkout once:
+vendor a complete U-Boot source tree. The port is described in
+[Running U-Boot on an ARM Chromebook (CoachZ)](https://ichigo.dev/posts/2026-12-31/)
+(in Japanese). Prepare the ignored checkout once:
 
 ```sh
 mkdir -p .cache
